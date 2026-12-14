@@ -1,0 +1,11 @@
+# Python 虚拟环境
+.venv/
+
+# 原始行情缓存（49 只票 × 11 年，约 8MB，重新运行 gen_levels.py 会自动生成）
+cache/
+
+# WorkBuddy 项目数据
+.workbuddy/
+
+# macOS
+.DS_Store

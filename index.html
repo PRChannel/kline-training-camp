@@ -1,0 +1,568 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>K线训练营</title>
+<style>
+:root{
+  --bg:#0f1115; --panel:#161a21; --line:#232832;
+  --text:#d5d9e0; --muted:#7b8494;
+  --up:#e84a4a; --down:#2fb37d;
+  --ma5:#f0b90b; --ma10:#4a9eff; --ma20:#c264f5;
+}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;background:var(--bg);color:var(--text);
+  font:14px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC","Helvetica Neue",sans-serif;
+  overscroll-behavior:none;user-select:none;-webkit-user-select:none}
+.app{max-width:480px;margin:0 auto;height:100%;display:flex;flex-direction:column}
+
+.top{padding:12px 16px 10px;background:var(--panel);border-bottom:1px solid var(--line)}
+.top .row{display:flex;justify-content:space-between;align-items:baseline}
+.day{font-size:12px;color:var(--muted)}
+.day b{color:var(--text);font-size:15px;font-weight:500;font-variant-numeric:tabular-nums}
+.ret{font-size:22px;font-weight:500;font-variant-numeric:tabular-nums}
+.ret.up{color:var(--up)} .ret.down{color:var(--down)}
+.sub{margin-top:6px;display:flex;gap:16px;font-size:12px;color:var(--muted);
+  font-variant-numeric:tabular-nums}
+.sub span b{color:var(--text);font-weight:400}
+
+.bar{height:2px;background:var(--line)}
+.bar i{display:block;height:100%;width:0;background:var(--ma10);transition:width .25s}
+
+.chart{flex:1;position:relative;min-height:0}
+canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+.legend{position:absolute;left:12px;top:8px;font-size:11px;color:var(--muted);
+  pointer-events:none;font-variant-numeric:tabular-nums;line-height:1.7}
+.legend i{display:inline-block;width:8px;height:2px;margin-right:3px;vertical-align:middle}
+.legend span{margin-right:10px}
+.legend b{font-weight:400;color:var(--text)}
+
+.chips{position:absolute;left:10px;display:flex;gap:5px;z-index:2}
+.chips button{flex:none;height:22px;padding:0 9px;border-radius:11px;border:1px solid var(--line);
+  background:var(--panel);color:var(--muted);font-size:11px;font-weight:400;
+  font-family:inherit;cursor:pointer;width:auto}
+.chips button.on{background:#2b3444;color:var(--text);border-color:#3d4a60}
+
+.acts{background:var(--panel);border-top:1px solid var(--line);padding:12px 16px 16px}
+.btns{display:flex;gap:10px}
+.btns button{flex:1;height:48px;border:0;border-radius:10px;font-size:16px;font-weight:500;
+  font-family:inherit;color:#fff;cursor:pointer;transition:opacity .15s,transform .08s}
+.btns button:active{transform:scale(.97)}
+.btns button:disabled{opacity:.28;cursor:default}
+.b-buy{background:var(--up)} .b-sell{background:var(--down)}
+.b-next{background:#3b4252;flex:1.3}
+.under{margin-top:8px;display:flex;justify-content:space-between;align-items:center}
+.hint{font-size:11px;color:var(--muted)}
+.b-skip{flex:none;width:auto;height:26px;padding:0 11px;border-radius:13px;
+  border:1px solid var(--line);background:transparent;color:var(--muted);
+  font-size:12px;font-weight:400;font-family:inherit;cursor:pointer}
+.b-skip:active{background:var(--line)}
+
+.result{display:none}
+.result.on{display:block}
+.result .big{display:flex;align-items:baseline;gap:10px;margin-bottom:10px}
+.result .big .v{font-size:30px;font-weight:500;font-variant-numeric:tabular-nums}
+.result .big .g{font-size:13px;color:var(--muted)}
+.stock{font-size:12px;color:var(--muted);margin-bottom:10px;font-variant-numeric:tabular-nums}
+.stock b{color:var(--text);font-weight:500}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}
+.cell{background:var(--bg);border-radius:8px;padding:8px 10px}
+.cell .k{font-size:11px;color:var(--muted)}
+.cell .v{font-size:15px;font-variant-numeric:tabular-nums;margin-top:2px}
+.up{color:var(--up)} .down{color:var(--down)}
+.b-again{background:#3b4252}
+.foot{margin-top:10px;font-size:11px;color:var(--muted);text-align:center}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="top">
+    <div class="row">
+      <div class="day">第 <b id="day">0</b> / 30 天</div>
+      <div class="ret" id="ret">+0.00%</div>
+    </div>
+    <div class="sub">
+      <span>总资产 <b id="eq">1,000,000</b></span>
+      <span>现金 <b id="cash">1,000,000</b></span>
+      <span>持仓 <b id="pos">空仓</b></span>
+    </div>
+  </div>
+  <div class="bar"><i id="prog"></i></div>
+
+  <div class="chart">
+    <canvas id="cv"></canvas>
+    <div class="legend" id="lg"></div>
+    <div class="chips" id="chips"></div>
+  </div>
+
+  <div class="acts">
+    <div id="play">
+      <div class="btns">
+        <button class="b-buy" id="bBuy">买入</button>
+        <button class="b-sell" id="bSell">卖出</button>
+        <button class="b-next" id="bNext">下一步</button>
+      </div>
+      <div class="under">
+        <div class="hint">全仓买卖 · 按当日收盘价成交</div>
+        <button class="b-skip" id="bSkip">换一只</button>
+      </div>
+    </div>
+    <div class="result" id="res">
+      <div class="big">
+        <div class="v" id="rRet">+0.00%</div>
+        <div class="g" id="rGrade"></div>
+      </div>
+      <div class="stock" id="rStock"></div>
+      <div class="grid">
+        <div class="cell"><div class="k">持股不动</div><div class="v" id="rBench">—</div></div>
+        <div class="cell"><div class="k">跑赢基准</div><div class="v" id="rExcess">—</div></div>
+        <div class="cell"><div class="k">交易次数</div><div class="v" id="rTrades">—</div></div>
+      </div>
+      <div class="btns"><button class="b-again" id="bAgain">再来一局</button></div>
+      <div class="foot">历史数据模拟训练，不构成投资建议</div>
+    </div>
+  </div>
+</div>
+
+<script src="data.js"></script>
+<script>
+(function(){
+"use strict";
+var KD = window.KDATA, PRE = KD.pre, TRAIN = KD.train, CAP = 1000000;
+var C = {up:"#e84a4a", down:"#2fb37d", grid:"#232832", text:"#7b8494", ref:"#39424f",
+         ma5:"#f0b90b", ma10:"#4a9eff", ma20:"#c264f5", bol:"#8f7ad6"};
+
+var INDS = [
+  {k:"macd", n:"MACD"}, {k:"rsi", n:"RSI"}, {k:"kdj", n:"KDJ"}, {k:"boll", n:"BOLL"}
+];
+
+var lv, bars, step, cash, shares, trades, done, ind = "macd";
+var offset = 0, VIEW = 60, hover = -1, I = {};
+var cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+var $ = function(id){ return document.getElementById(id); };
+
+function viewCount(){ return done ? bars.length : VIEW; }
+function shownCount(){ return done ? bars.length : PRE + step; }
+
+/* ---------- 指标计算（全序列一次算完，绘制时只画到已揭示部分） ---------- */
+function maCalc(n){
+  var out = [], s = 0;
+  for(var i=0;i<bars.length;i++){
+    s += bars[i][1];
+    if(i >= n) s -= bars[i-n][1];
+    out.push(i >= n-1 ? s/n : null);
+  }
+  return out;
+}
+
+function calcRSI(n){
+  var out = [], g = 0, l = 0;
+  for(var i=0;i<bars.length;i++){
+    if(i === 0){ out.push(null); continue; }
+    var d = bars[i][1] - bars[i-1][1], up = d > 0 ? d : 0, dn = d < 0 ? -d : 0;
+    if(i <= n){
+      g += up; l += dn;
+      if(i < n){ out.push(null); continue; }
+      g /= n; l /= n;
+    } else {
+      g = (g*(n-1) + up)/n; l = (l*(n-1) + dn)/n;
+    }
+    out.push(l === 0 ? 100 : 100 - 100/(1 + g/l));
+  }
+  return out;
+}
+
+function calcKDJ(){
+  var K=[], D=[], J=[], k=50, d=50;
+  for(var i=0;i<bars.length;i++){
+    if(i < 8){ K.push(null); D.push(null); J.push(null); continue; }
+    var lo=Infinity, hi=-Infinity;
+    for(var j=i-8;j<=i;j++){ lo=Math.min(lo,bars[j][3]); hi=Math.max(hi,bars[j][2]); }
+    var rsv = hi === lo ? 50 : (bars[i][1]-lo)/(hi-lo)*100;
+    k = 2/3*k + 1/3*rsv; d = 2/3*d + 1/3*k;
+    K.push(k); D.push(d); J.push(3*k-2*d);
+  }
+  return {K:K, D:D, J:J};
+}
+
+function calcMACD(){
+  var dif=[], dea=[], hist=[], e12=bars[0][1], e26=bars[0][1], e9=0, started=false;
+  for(var i=0;i<bars.length;i++){
+    var c = bars[i][1];
+    e12 = c*2/13 + e12*11/13;
+    e26 = c*2/27 + e26*25/27;
+    var f = e12 - e26;
+    if(!started){ e9 = f; started = true; } else e9 = f*2/10 + e9*8/10;
+    dif.push(f); dea.push(e9); hist.push((f-e9)*2);
+  }
+  return {dif:dif, dea:dea, hist:hist};
+}
+
+function calcBOLL(n){
+  var mid=maCalc(n), up=[], dn=[], pb=[];
+  for(var i=0;i<bars.length;i++){
+    if(mid[i] === null){ up.push(null); dn.push(null); pb.push(null); continue; }
+    var s=0;
+    for(var j=i-n+1;j<=i;j++){ var x=bars[j][1]-mid[i]; s += x*x; }
+    var sd = Math.sqrt(s/n), u = mid[i]+2*sd, l = mid[i]-2*sd;
+    up.push(u); dn.push(l);
+    pb.push(u === l ? 0.5 : (bars[i][1]-l)/(u-l));
+  }
+  return {mid:mid, up:up, dn:dn, pb:pb};
+}
+
+/* ---------- 一局 ---------- */
+function newGame(){
+  lv = KD.levels[Math.floor(Math.random()*KD.levels.length)];
+  bars = lv.b;
+  step = 0; cash = CAP; shares = 0; trades = []; done = false;
+  offset = 0; hover = -1;
+  I = {ma5:maCalc(5), ma10:maCalc(10), ma20:maCalc(20),
+       rsi:calcRSI(14), kdj:calcKDJ(), macd:calcMACD(), boll:calcBOLL(20)};
+  $("play").style.display = "block";
+  $("res").className = "result";
+  draw();
+}
+
+function price(){ return bars[PRE + step - 1][1]; }
+function equity(){ return cash + shares * price(); }
+
+function trade(type){
+  if(done) return;
+  var p = price();
+  if(type === "buy" && cash > 0){
+    shares = cash / p; cash = 0;
+    trades.push({i:PRE+step-1, t:"B", p:p});
+  } else if(type === "sell" && shares > 0){
+    cash = shares * p; shares = 0;
+    trades.push({i:PRE+step-1, t:"S", p:p});
+  } else return;
+  draw();
+}
+
+function next(){
+  if(done) return;
+  if(step >= TRAIN){ settle(); return; }
+  step++; offset = 0; hover = -1;
+  draw();
+}
+
+function settle(){
+  if(shares > 0){
+    var p = bars[PRE+TRAIN-1][1];
+    cash = shares * p; shares = 0;
+    trades.push({i:PRE+TRAIN-1, t:"S", p:p});
+  }
+  done = true; offset = 0; hover = -1;
+  $("play").style.display = "none";
+  $("res").className = "result on";
+  fillResult();        // 先填结算内容，布局稳定后再画图
+  draw();
+}
+
+function fillResult(){
+  var ret = (cash/CAP - 1)*100;
+  var bench = (bars[PRE+TRAIN-1][1]/bars[PRE-1][1] - 1)*100;
+  var ex = ret - bench;
+  // 评级看超额收益：衡量操作水平，而不是这段行情本身的运气
+  var grade = ex >= 10 ? "S" : ex >= 4 ? "A" : ex >= 0 ? "B" : ex >= -4 ? "C" : "D";
+  var win = Math.round(50 + 50*Math.tanh(ex/10));
+  $("rRet").textContent = fmt(ret)+"%"; $("rRet").className = "v "+cls(ret);
+  $("rGrade").textContent = "评级 "+grade+" · 操作水平超过约 "+win+"% 的玩家";
+  $("rStock").innerHTML = "<b>"+lv.n+" "+lv.c.slice(2)+"</b> · "+lv.d0+" 至 "+lv.d1;
+  $("rBench").textContent = fmt(bench)+"%"; $("rBench").className = "v "+cls(bench);
+  $("rExcess").textContent = fmt(ex)+"%"; $("rExcess").className = "v "+cls(ex);
+  $("rTrades").textContent = trades.length;
+}
+
+/* ---------- 渲染 ---------- */
+var W, H, PW, PL, PR, T1, T2, I0, I1, I2, V1, V2, bw, first, shown, vc, X, Y, VW;
+
+function layout(){
+  var r = cv.getBoundingClientRect(), d = window.devicePixelRatio || 1;
+  W = r.width; H = r.height;
+  cv.width = Math.round(W*d); cv.height = Math.round(H*d);
+  ctx.setTransform(d,0,0,d,0,0);
+  PL = 8; PR = 46; PW = W - PL - PR;
+  T1 = 34; T2 = H*0.48;                       // 主图
+  V1 = T2 + 10; V2 = H*0.66;                  // 成交量
+  I0 = V2 + 32; I1 = I0 + 15; I2 = H - 16;    // 指标副图
+  bw = PW / viewCount();
+  $("chips").style.top = (V2 + 5) + "px";
+}
+
+function line(arr, a, b, color, lw){
+  ctx.strokeStyle = color; ctx.lineWidth = lw || 1.2; ctx.beginPath();
+  var st = false;
+  for(var i=a;i<b;i++){
+    var v = arr[i];
+    if(v === null || v === undefined){ st = false; continue; }
+    if(!st){ ctx.moveTo(X(i), Y(v)); st = true; } else ctx.lineTo(X(i), Y(v));
+  }
+  ctx.stroke();
+}
+
+function draw(){
+  layout();
+  shown = shownCount(); vc = viewCount();
+  first = Math.max(0, shown - vc - offset);
+  var last = Math.min(shown, first + vc);          // 视图右边界，只画这一段
+  var lo = Infinity, hi = -Infinity, vmax = 1, i, q;
+  for(i=first; i<last; i++){
+    lo = Math.min(lo, bars[i][3]); hi = Math.max(hi, bars[i][2]);
+    vmax = Math.max(vmax, bars[i][4]);
+  }
+  if(ind === "boll"){
+    for(q=first; q<last; q++){
+      if(I.boll.up[q] !== null){ hi = Math.max(hi, I.boll.up[q]); lo = Math.min(lo, I.boll.dn[q]); }
+    }
+  }
+  var pad = (hi-lo)*0.06 || 1; lo -= pad; hi += pad;
+  X = function(i){ return PL + (i - first + 0.5)*bw; };
+  Y = function(v){ return T2 - (v-lo)/(hi-lo)*(T2-T1); };
+  VW = function(v){ return V2 - v/vmax*(V2-V1); };
+
+  ctx.clearRect(0,0,W,H);
+
+  // 主图网格与价格轴
+  ctx.strokeStyle = C.grid; ctx.lineWidth = 0.5; ctx.fillStyle = C.text;
+  ctx.font = "11px -apple-system,sans-serif"; ctx.textBaseline = "middle";
+  ctx.textAlign = "left";
+  for(var g=0; g<=4; g++){
+    var y = T1 + (T2-T1)*g/4, v = hi - (hi-lo)*g/4;
+    ctx.beginPath(); ctx.moveTo(PL,y); ctx.lineTo(PL+PW,y); ctx.stroke();
+    ctx.fillText(v.toFixed(2), PL+PW+6, y);
+  }
+
+  // BOLL 轨道（画在 K 线下面）
+  if(ind === "boll"){
+    ctx.globalAlpha = 0.5;
+    line(I.boll.up, first, last, C.bol, 1);
+    line(I.boll.mid, first, last, C.bol, 1);
+    line(I.boll.dn, first, last, C.bol, 1);
+    ctx.globalAlpha = 1;
+  }
+
+  // K线 + 成交量
+  var w = Math.max(1.5, Math.min(bw*0.68, 14));
+  for(var k=first; k<last; k++){
+    var b = bars[k], col = b[1] >= b[0] ? C.up : C.down, x = X(k);
+    ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(x, Y(b[2])); ctx.lineTo(x, Y(b[3])); ctx.stroke();
+    var y1 = Y(Math.max(b[0],b[1])), y2 = Y(Math.min(b[0],b[1]));
+    ctx.fillRect(x - w/2, y1, w, Math.max(1, y2-y1));
+    ctx.globalAlpha = k < PRE ? 0.5 : 1;
+    ctx.fillRect(x - w/2, VW(b[4]), w, V2 - VW(b[4]));
+    ctx.globalAlpha = 1;
+  }
+
+  // 均线
+  [[I.ma5,C.ma5],[I.ma10,C.ma10],[I.ma20,C.ma20]].forEach(function(m){
+    line(m[0], first, last, m[1], 1.2);
+  });
+
+  // 买卖标记
+  trades.forEach(function(t){
+    if(t.i < first || t.i >= last) return;
+    var x = X(t.i), buy = t.t === "B";
+    var y = buy ? Math.min(Y(bars[t.i][3]) + 9, T2 + 6) : Math.max(Y(bars[t.i][2]) - 9, T1);
+    ctx.fillStyle = buy ? C.up : C.down;
+    ctx.beginPath();
+    if(buy){ ctx.moveTo(x,y-7); ctx.lineTo(x-5,y+2); ctx.lineTo(x+5,y+2); }
+    else { ctx.moveTo(x,y+7); ctx.lineTo(x-5,y-2); ctx.lineTo(x+5,y-2); }
+    ctx.fill();
+  });
+
+  // 分隔线
+  ctx.strokeStyle = C.grid; ctx.lineWidth = 0.5;
+  ctx.beginPath(); ctx.moveTo(PL,I0); ctx.lineTo(PL+PW,I0); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(PL,V1); ctx.lineTo(PL+PW,V1); ctx.stroke();
+  ctx.fillStyle = C.text; ctx.fillText("量", PL+PW+6, (V1+V2)/2);
+
+  drawInd(first, last);
+
+  // 十字光标
+  if(hover >= first && hover < last){
+    var hx = X(hover);
+    ctx.strokeStyle = "#4a5262"; ctx.lineWidth = 0.5; ctx.setLineDash([3,3]);
+    ctx.beginPath(); ctx.moveTo(hx,T1-8); ctx.lineTo(hx,V2); ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  legend(hover >= first && hover < last ? hover : last-1);
+  header();
+}
+
+/* ---------- 副图指标 ---------- */
+function refLine(y, label){
+  ctx.strokeStyle = C.ref; ctx.lineWidth = 0.5; ctx.setLineDash([3,3]);
+  ctx.beginPath(); ctx.moveTo(PL,y); ctx.lineTo(PL+PW,y); ctx.stroke();
+  ctx.setLineDash([]);
+  if(label !== undefined){
+    ctx.fillStyle = C.text; ctx.textAlign = "left";
+    ctx.fillText(label, PL+PW+6, y);
+  }
+}
+
+function indLabel(txt){
+  ctx.fillStyle = C.text; ctx.font = "11px -apple-system,sans-serif";
+  ctx.textAlign = "left"; ctx.textBaseline = "middle";
+  ctx.fillText(txt, PL+2, I0 + 8);
+}
+
+function drawInd(a, b){
+  var i, v, yy;
+  var mapY = function(val, lo, hi){ return I2 - (val-lo)/(hi-lo)*(I2-I1); };
+
+  if(ind === "rsi"){
+    refLine(mapY(70,0,100), "70"); refLine(mapY(30,0,100), "30");
+    var RS = I.rsi;
+    ctx.strokeStyle = C.ma5; ctx.lineWidth = 1.3; ctx.beginPath();
+    var st = false;
+    for(i=a;i<b;i++){
+      v = RS[i]; if(v === null){ st=false; continue; }
+      yy = mapY(v,0,100);
+      if(!st){ ctx.moveTo(X(i),yy); st=true; } else ctx.lineTo(X(i),yy);
+    }
+    ctx.stroke();
+    var cur = RS[b-1];
+    indLabel("RSI(14)  " + (cur === null ? "—" : cur.toFixed(1)));
+
+  } else if(ind === "kdj"){
+    var K = I.kdj.K, D = I.kdj.D, J = I.kdj.J;
+    refLine(mapY(80,-20,120), "80"); refLine(mapY(20,-20,120), "20");
+    [[K,C.ma5],[D,C.ma10],[J,C.ma20]].forEach(function(m){
+      ctx.strokeStyle = m[1]; ctx.lineWidth = 1.2; ctx.beginPath();
+      var s2 = false;
+      for(var j=a;j<b;j++){
+        if(m[0][j] === null){ s2=false; continue; }
+        yy = mapY(m[0][j],-20,120);
+        if(!s2){ ctx.moveTo(X(j),yy); s2=true; } else ctx.lineTo(X(j),yy);
+      }
+      ctx.stroke();
+    });
+    indLabel("KDJ(9,3,3)  K " + (K[b-1]===null?"—":K[b-1].toFixed(1)) +
+             "  D " + (D[b-1]===null?"—":D[b-1].toFixed(1)) +
+             "  J " + (J[b-1]===null?"—":J[b-1].toFixed(1)));
+
+  } else if(ind === "macd"){
+    var M = I.macd, mx = 1e-9;
+    for(i=a;i<b;i++){ mx = Math.max(mx, Math.abs(M.dif[i]), Math.abs(M.dea[i]), Math.abs(M.hist[i])); }
+    mx *= 1.15;
+    refLine(mapY(0,-mx,mx), "0");
+    for(i=a;i<b;i++){
+      var hv = M.hist[i], hy = mapY(hv,-mx,mx), hz = mapY(0,-mx,mx);
+      ctx.fillStyle = hv >= 0 ? C.up : C.down;
+      ctx.fillRect(X(i) - Math.max(1,bw*0.5)/2, Math.min(hy,hz), Math.max(1,bw*0.5), Math.abs(hy-hz));
+    }
+    [[M.dif,C.ma5],[M.dea,C.ma10]].forEach(function(m){
+      ctx.strokeStyle = m[1]; ctx.lineWidth = 1.2; ctx.beginPath();
+      for(var j=a;j<b;j++){ yy = mapY(m[0][j],-mx,mx);
+        if(j===a) ctx.moveTo(X(j),yy); else ctx.lineTo(X(j),yy); }
+      ctx.stroke();
+    });
+    indLabel("MACD(12,26,9)  DIF " + M.dif[b-1].toFixed(2) + "  DEA " + M.dea[b-1].toFixed(2));
+
+  } else if(ind === "boll"){
+    var B = I.boll;
+    refLine(mapY(1,-0.2,1.2), "1"); refLine(mapY(0,-0.2,1.2), "0");
+    ctx.strokeStyle = C.bol; ctx.lineWidth = 1.3; ctx.beginPath();
+    var sb = false;
+    for(i=a;i<b;i++){
+      v = B.pb[i]; if(v === null){ sb=false; continue; }
+      yy = mapY(Math.max(-0.2,Math.min(1.2,v)),-0.2,1.2);
+      if(!sb){ ctx.moveTo(X(i),yy); sb=true; } else ctx.lineTo(X(i),yy);
+    }
+    ctx.stroke();
+    indLabel("BOLL(20,2)  %B " + (B.pb[b-1]===null?"—":B.pb[b-1].toFixed(2)) +
+             "  带宽 " + (B.up[b-1]===null?"—":((B.up[b-1]-B.dn[b-1])/B.mid[b-1]*100).toFixed(1)+"%"));
+  }
+}
+
+/* ---------- 文本 ---------- */
+function num(v){ return v === null || v === undefined ? "—" : v.toFixed(2); }
+function fmt(n){ return (n >= 0 ? "+" : "") + n.toFixed(2); }
+function money(n){ return Math.round(n).toLocaleString("en-US"); }
+function cls(n){ return n >= 0 ? "up" : "down"; }
+
+function legend(i){
+  var b = bars[i], prev = i > 0 ? bars[i-1][1] : b[0];
+  var ch = (b[1]/prev - 1)*100, c = ch >= 0 ? "up" : "down";
+  $("lg").innerHTML =
+    "<span>开 <b>"+b[0].toFixed(2)+"</b></span><span>高 <b>"+b[2].toFixed(2)+"</b></span>"+
+    "<span>低 <b>"+b[3].toFixed(2)+"</b></span><span>收 <b class='"+c+"'>"+b[1].toFixed(2)+"</b></span>"+
+    "<span class='"+c+"'>"+fmt(ch)+"%</span><br>"+
+    "<span><i style='background:"+C.ma5+"'></i>MA5 "+num(I.ma5[i])+"</span>"+
+    "<span><i style='background:"+C.ma10+"'></i>MA10 "+num(I.ma10[i])+"</span>"+
+    "<span><i style='background:"+C.ma20+"'></i>MA20 "+num(I.ma20[i])+"</span>";
+}
+
+function header(){
+  var eq = done ? cash : equity();
+  var ret = (eq/CAP - 1)*100;
+  $("day").textContent = done ? TRAIN : step;
+  var r = $("ret"); r.textContent = fmt(ret)+"%"; r.className = "ret "+cls(ret);
+  $("eq").textContent = money(eq);
+  $("cash").textContent = money(cash);
+  $("pos").textContent = shares > 0 ? shares.toFixed(0)+" 股" : "空仓";
+  $("prog").style.width = ((done ? TRAIN : step)/TRAIN*100)+"%";
+  $("bBuy").disabled = cash <= 0;
+  $("bSell").disabled = shares <= 0;
+  $("bNext").textContent = step >= TRAIN ? "结算" : "下一步";
+}
+
+/* ---------- 交互 ---------- */
+var drag = null;
+function idxAt(x){ return Math.floor((x - PL)/bw) + first; }
+function maxOffset(){ return Math.max(0, shownCount() - viewCount()); }
+
+cv.addEventListener("pointerdown", function(e){
+  cv.setPointerCapture(e.pointerId);
+  drag = {x:e.clientX, off:offset};
+});
+cv.addEventListener("pointermove", function(e){
+  var r = cv.getBoundingClientRect();
+  if(!drag){
+    if(e.pointerType === "mouse"){ hover = idxAt(e.clientX - r.left); draw(); }
+    return;
+  }
+  offset = Math.round(Math.max(0, Math.min(maxOffset(), drag.off + (e.clientX - drag.x)/bw)));
+  hover = idxAt(e.clientX - r.left);
+  draw();
+});
+cv.addEventListener("pointerup", function(){ drag = null; });
+cv.addEventListener("pointerleave", function(){ if(!drag){ hover = -1; draw(); } });
+
+INDS.forEach(function(d){
+  var b = document.createElement("button");
+  b.textContent = d.n;
+  b.className = d.k === ind ? "on" : "";
+  b.onclick = function(){
+    ind = d.k;
+    Array.prototype.forEach.call($("chips").children, function(x){ x.className = ""; });
+    b.className = "on";
+    draw();
+  };
+  $("chips").appendChild(b);
+});
+
+$("bBuy").onclick = function(){ trade("buy"); };
+$("bSell").onclick = function(){ trade("sell"); };
+$("bNext").onclick = next;
+$("bSkip").onclick = newGame;
+$("bAgain").onclick = newGame;
+document.addEventListener("keydown", function(e){
+  if(e.key === " "){ e.preventDefault(); next(); }
+  else if(e.key === "b" || e.key === "B") trade("buy");
+  else if(e.key === "s" || e.key === "S") trade("sell");
+  else if(e.key === "n" || e.key === "N") newGame();
+  else if(e.key === "ArrowLeft"){ offset = Math.min(maxOffset(), offset+3); draw(); }
+  else if(e.key === "ArrowRight"){ offset = Math.max(0, offset-3); draw(); }
+});
+window.addEventListener("resize", draw);
+
+newGame();
+})();
+</script>
+</body>
+</html>
