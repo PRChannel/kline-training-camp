@@ -45,7 +45,7 @@ POOL = [
 ]
 
 YEARS = range(2016, 2027)
-PRE, TRAIN = 60, 30          # 背景 K 线数 / 待预测 K 线数
+PRE, TRAIN = 60, 90          # 背景 K 线数 / 待预测 K 线数上限（可分 3 段各 30 天推进）
 MIN_PRICE = 3.0              # 剔除低价股（退市/仙股风险）
 MAX_JUMP = 0.21              # 相邻交易日收盘涨跌幅上限（剔除异常跳空）
 
@@ -206,7 +206,9 @@ def main():
         for seg in segs:
             levels.append({
                 "c": code, "n": payload["name"],
-                "d0": seg[0][0], "d1": seg[-1][0],
+                "d0": seg[0][0],                      # 背景起点
+                "s": seg[PRE - 1][0],                 # 训练起点（基准价所在日）
+                "e": [seg[PRE + k - 1][0] for k in (30, 60, 90)],   # 各段结束日
                 "b": [x[1] for x in seg],
             })
         ok += 1
@@ -220,7 +222,8 @@ def main():
         print("\n没有生成任何关卡，接口可能变了，检查上面的拉取结果。")
         sys.exit(1)
 
-    gains = sorted(round((lv["b"][-1][1] / lv["b"][PRE - 1][1] - 1) * 100, 2)
+    # 统计首段（30 天）涨幅分布，用于结算时估算"击败多少玩家"
+    gains = sorted(round((lv["b"][PRE + 29][1] / lv["b"][PRE - 1][1] - 1) * 100, 2)
                    for lv in levels)
 
     payload = {"pre": PRE, "train": TRAIN, "levels": levels, "gains": gains}
@@ -237,7 +240,7 @@ def main():
     if gappy:
         print(f"⚠ {gappy} 只票上市后仍缺整年数据，接口可能漏数据，"
               f"可重跑 --refetch 再试。关卡已保证不跨缺口。")
-    print(f"训练段区间涨幅: 上涨 {up} 关 / 下跌 {len(gains) - up} 关 "
+    print(f"首段(30天)涨幅: 上涨 {up} 关 / 下跌 {len(gains) - up} 关 "
           f"(中位数 {gains[len(gains)//2]:+.1f}%)")
     print(f"data.js  {size:.0f} KB")
 
