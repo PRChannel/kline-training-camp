@@ -34,6 +34,7 @@ HEADERS = {"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)"}
 CACHE = "cache_sina"
 DATALEN = 1023          # 新浪上限，约 4.2 年日线
 DELAY = 0.12            # 请求间隔（秒）
+MIN_BARS = 150          # 关卡生成器需要 PRE(60)+TRAIN(90)=150 根，低于此无法成关
 
 
 def get_kline(sess, code, retries=3):
@@ -101,7 +102,7 @@ def load_one(sess, code, name):
     if os.path.exists(path):
         try:
             with open(path, encoding="utf-8") as f:
-                if len(json.load(f)["bars"]) > 200:
+                if len(json.load(f)["bars"]) >= MIN_BARS:
                     return "skip"
         except Exception:
             pass                                  # 缓存损坏，重拉
@@ -113,7 +114,7 @@ def load_one(sess, code, name):
     facs = get_factors(sess, code)
     bars = adjust(raw, facs)
     time.sleep(DELAY)
-    if len(bars) < 200:                            # 数据太少（新股/长期停牌）
+    if len(bars) < MIN_BARS:                       # 数据太少（新股/长期停牌）
         return "fail"
 
     os.makedirs(CACHE, exist_ok=True)
