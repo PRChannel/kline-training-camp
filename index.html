@@ -145,6 +145,33 @@ var INDS = [
 
 var lv, bars, step, limit, cash, shares, trades, done, ind = "macd";
 var acted = false;                 // 当天是否已操作，每天只允许一次
+
+/* ---------- 分片按需加载 ----------
+   data.js 只含索引（股票名/日期），K线在 chunks/cN.js 里。
+   每次开局随机挑一片加载，已加载的片缓存起来。 */
+var chunkCache = {}, pending = {};
+
+window.KCHUNK = function(list){
+  var name = window.__chunkName, cbs = pending[name] || [];
+  chunkCache[name] = list[0];
+  delete pending[name];
+  cbs.forEach(function(cb){ cb(list[0]); });
+};
+
+function loadChunk(name, cb){
+  if(chunkCache[name]){ cb(chunkCache[name]); return; }
+  if(pending[name]){ pending[name].push(cb); return; }   // 同一片并发请求排队
+  pending[name] = [cb];
+  window.__chunkName = name;
+  var s = document.createElement("script");
+  s.src = "chunks/" + name;
+  s.onerror = function(){
+    var cbs = pending[name] || [];
+    delete pending[name];
+    cbs.forEach(function(f){ f(null); });
+  };
+  document.head.appendChild(s);
+}
 var offset = 0, VIEW = 60, hover = -1, I = {};
 var cv = document.getElementById("cv"), ctx = cv.getContext("2d");
 var $ = function(id){ return document.getElementById(id); };
@@ -221,8 +248,24 @@ function calcBOLL(n){
 
 /* ---------- 一局 ---------- */
 function newGame(){
-  lv = KD.levels[Math.floor(Math.random()*KD.levels.length)];
-  bars = lv.b;
+  if(KD.chunks){                       // 分片模式：随机挑一片，异步加载
+    var ci = Math.floor(Math.random()*KD.chunks.length), ch = KD.chunks[ci];
+    $("hint").textContent = "加载中 ...";
+    $("bBuy").disabled = $("bSell").disabled = $("bNext").disabled = true;
+    loadChunk(ch.f, function(list){
+      $("bNext").disabled = false;
+      if(!list){ $("hint").textContent = "关卡加载失败，请重试"; return; }
+      var li = Math.floor(Math.random()*list.length);
+      startLevel(KD.meta[ch.o + li], list[li]);
+    });
+  } else {                              // 旧版单文件模式
+    var i = Math.floor(Math.random()*KD.levels.length);
+    startLevel(KD.levels[i], KD.levels[i].b);
+  }
+}
+
+function startLevel(meta, b){
+  lv = meta; bars = b;
   step = 0; limit = SEG; cash = CAP; shares = 0; trades = []; done = false;
   acted = false;
   offset = 0; hover = -1;

@@ -9,3 +9,6 @@ cache/
 
 # macOS
 .DS_Store
+
+# 新浪原始行情缓存（全市场 5456 只，约 241MB）
+cache_sina/
