@@ -96,18 +96,23 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
 .cell .v{font-size:15px;font-variant-numeric:tabular-nums;margin-top:2px}
 .up{color:var(--up)} .down{color:var(--down)}
 /* ---------- 广告位：结算面板内嵌 ----------
-   放在复盘建议和「再来一局」之间。结算面板本身是浮层，
+   刻意做得和系统卡片不一样：品牌青绿实心头条 + 实心按钮 + 浅色文案，
+   一眼能认出是广告而不是复盘建议。结算面板本身是浮层，
    所以广告不占图表高度，收起面板时随面板一起隐藏。 */
-.ad{display:block;margin:0 0 12px;padding:9px 10px;border-radius:8px;
-  border:1px solid var(--line);border-left:2px solid var(--ma10);
-  background:var(--bg);color:inherit;text-decoration:none;cursor:pointer}
-.ad:active{background:#12161c}
-.ad .ad-t{display:flex;justify-content:space-between;font-size:11px;
-  color:var(--muted);margin-bottom:3px}
-.ad .ad-n{font-size:13px;font-weight:500;color:var(--text)}
-.ad .ad-d{font-size:11px;color:var(--muted);margin-top:2px;line-height:1.5}
-.ad .ad-c{display:inline-block;margin-top:6px;padding:2px 9px;border-radius:10px;
-  border:1px solid var(--line);background:var(--panel);color:var(--ma10);font-size:11px}
+.ad{display:block;margin:0 0 12px;border-radius:10px;overflow:hidden;
+  background:rgba(0,131,126,.14);border:1px solid rgba(0,131,126,.6);
+  color:inherit;text-decoration:none;cursor:pointer}
+.ad:active{filter:brightness(1.18)}
+.ad .ad-t{display:flex;justify-content:space-between;align-items:center;
+  padding:5px 10px;background:#00837e;color:#fff;font-size:11px}
+.ad .ad-t i{font-style:normal;background:rgba(255,255,255,.24);border-radius:8px;
+  padding:1px 6px;margin-right:6px}
+.ad .ad-t b{font-weight:500;letter-spacing:.5px}
+.ad .ad-b{padding:9px 10px 10px}
+.ad .ad-n{font-size:14px;font-weight:500;color:#eafffb}
+.ad .ad-d{font-size:11px;color:rgba(255,255,255,.72);margin-top:3px;line-height:1.5}
+.ad .ad-c{display:inline-block;margin-top:8px;padding:4px 12px;border-radius:12px;
+  background:#00837e;color:#fff;font-size:12px;font-weight:500}
 
 .b-again{background:#3b4252}
 .foot{margin-top:10px;font-size:11px;color:var(--muted);text-align:center}
@@ -211,11 +216,13 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
       </div>
       <div id="coachBody"></div>
     </div>
-    <a class="ad" id="adSlot" href="https://www.epr.ink/" target="_blank" rel="noopener noreferrer">
-      <div class="ad-t"><span>广告 · 暗传播 PR Channel</span><span>epr.ink</span></div>
-      <div class="ad-n">暗传播 · 新闻稿发布平台</div>
-      <div class="ad-d">5 万+ 媒体资源 · 自主选媒体或人工协助 · 审核发布到链接反馈</div>
-      <div class="ad-c">了解详情 →</div>
+    <a class="ad" id="adSlot" href="https://www.epr.ink/?=kxian" target="_blank" rel="noopener noreferrer">
+      <div class="ad-t"><span><i>广告</i><b>暗传播 PR Channel</b></span><span>epr.ink</span></div>
+      <div class="ad-b">
+        <div class="ad-n">企业新闻稿发布平台</div>
+        <div class="ad-d">5 万+ 媒体资源 · 自主选媒体或人工协助 · 审核发布到链接反馈</div>
+        <div class="ad-c">了解详情 →</div>
+      </div>
     </a>
     <div class="btns"><button class="b-again" id="bAgain">再来一局</button></div>
     <div class="foot">历史数据模拟训练，不构成投资建议</div>
