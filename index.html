@@ -3,7 +3,38 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>K线训练营</title>
+<title>K线训练营 · 用真实A股历史行情练盘感</title>
+<meta name="description" content="K线训练营：用真实A股历史行情做模拟交易训练，共5272关。结算时按本局量价与操作，给出《量价分析》《笑傲股市》《海龟交易法则》等七本经典书籍的复盘建议。纯模拟练习，不构成投资建议。">
+<meta name="robots" content="index,follow">
+<link rel="canonical" href="https://k.net487.com/">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230f1115'/%3E%3Crect x='11' y='6' width='1.6' height='21' fill='%23e84a4a'/%3E%3Crect x='8.5' y='10' width='6.5' height='13' fill='%23e84a4a'/%3E%3Crect x='20.5' y='9' width='1.6' height='17' fill='%232fb37d'/%3E%3Crect x='18' y='13' width='6.5' height='9' fill='%232fb37d'/%3E%3C/svg%3E">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="K线训练营">
+<meta property="og:title" content="K线训练营 · 练盘感，不猜涨跌">
+<meta property="og:description" content="真实A股历史行情 · 5272关 · 结算带书籍级复盘。纯模拟练习，不构成投资建议。">
+<meta property="og:url" content="https://k.net487.com/">
+<meta property="og:image" content="https://k.net487.com/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="K线训练营 · 练盘感，不猜涨跌">
+<meta name="twitter:description" content="真实A股历史行情 · 5272关 · 结算带书籍级复盘。纯模拟练习，不构成投资建议。">
+<meta name="twitter:image" content="https://k.net487.com/og.png">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "WebApplication",
+  "name": "K线训练营",
+  "url": "https://k.net487.com/",
+  "image": "https://k.net487.com/og.png",
+  "description": "用真实A股历史行情做模拟交易训练，结算时给出七本经典书籍的复盘建议。纯模拟练习，不构成投资建议。",
+  "applicationCategory": "GameApplication",
+  "operatingSystem": "Web",
+  "inLanguage": "zh-CN",
+  "isAccessibleForFree": true,
+  "offers": {"@type": "Offer", "price": "0", "priceCurrency": "CNY"}
+}
+</script>
 <style>
 :root{
   --bg:#0f1115; --panel:#161a21; --line:#232832;
@@ -82,6 +113,13 @@ button.press{transform:scale(.92);filter:brightness(1.5)}
 .btns.split button{font-size:14px}
 .under{margin-top:8px;display:flex;justify-content:center;align-items:center}
 .hint{font-size:11px;color:var(--muted)}
+/* 常驻免责声明：游玩过程中也一直可见，不只结算时出现 */
+.disc{margin-top:3px;text-align:center;font-size:11px;color:#5a6270}
+/* 供爬虫和读屏器读取的页面说明（与 meta description 一致，不堆关键词） */
+.sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;
+  clip:rect(0 0 0 0);white-space:nowrap;border:0}
+.ns{max-width:480px;margin:0 auto;padding:18px 16px;font-size:13px;line-height:1.75;color:var(--text)}
+.ns b{display:block;font-size:15px;font-weight:500;margin-bottom:8px}
 /* 换一只放在头部，远离底部拇指区，避免和买入/卖出/下一步误触 */
 .b-skip{flex:none;width:auto;height:24px;padding:0 10px;margin-left:10px;border-radius:12px;
   border:1px solid var(--line);background:transparent;color:var(--muted);
@@ -197,7 +235,10 @@ button.press{transform:scale(.92);filter:brightness(1.5)}
 </style>
 </head>
 <body>
+<noscript><div class="ns"><b>K线训练营</b>这是一个用真实A股历史行情做模拟交易训练的网页小游戏，共5272关，需要开启 JavaScript 才能运行。结算时会按本局量价与操作给出七本经典书籍的复盘建议。纯模拟练习，不构成投资建议。</div></noscript>
 <div class="app">
+  <h1 class="sr">K线训练营</h1>
+  <p class="sr">用真实A股历史行情做模拟交易训练，共5272关。结算时按本局量价与操作给出七本经典书籍的复盘建议。纯模拟练习，不构成投资建议。</p>
   <div class="top">
     <div class="row">
       <div class="day">第 <b id="day">0</b> / <b id="dayMax">30</b> 天<button class="b-skip" id="bSkip">换一只</button></div>
@@ -228,6 +269,7 @@ button.press{transform:scale(.92);filter:brightness(1.5)}
       <div class="under">
         <div class="hint" id="hint">全仓 · 按当日收盘价成交 · 每天只能操作一次</div>
       </div>
+      <div class="disc">历史数据模拟训练，不构成投资建议</div>
     </div>
   </div>
 

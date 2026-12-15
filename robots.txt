@@ -1,0 +1,48 @@
+# K线训练营 https://k.net487.com/
+# 页面本身欢迎抓取；行情数据文件（data.js / chunks/）只供站内渲染，
+# 不允许抓取、转载或再分发。
+
+User-agent: *
+Allow: /
+Disallow: /data.js
+Disallow: /chunks/
+Disallow: /*.md
+
+# AI 爬虫：同样只放行页面，不放行行情数据
+User-agent: GPTBot
+Allow: /
+Disallow: /data.js
+Disallow: /chunks/
+Disallow: /*.md
+
+User-agent: OAI-SearchBot
+Allow: /
+Disallow: /data.js
+Disallow: /chunks/
+Disallow: /*.md
+
+User-agent: ClaudeBot
+Allow: /
+Disallow: /data.js
+Disallow: /chunks/
+Disallow: /*.md
+
+User-agent: PerplexityBot
+Allow: /
+Disallow: /data.js
+Disallow: /chunks/
+Disallow: /*.md
+
+User-agent: Google-Extended
+Allow: /
+Disallow: /data.js
+Disallow: /chunks/
+Disallow: /*.md
+
+User-agent: Bytespider
+Allow: /
+Disallow: /data.js
+Disallow: /chunks/
+Disallow: /*.md
+
+Sitemap: https://k.net487.com/sitemap.xml
