@@ -77,7 +77,9 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
 .grab:before{content:"";position:absolute;left:50%;top:8px;width:38px;height:4px;
   margin-left:-19px;border-radius:2px;background:#39424f}
 .grab span{position:absolute;right:0;top:5px;font-size:11px;color:var(--muted)}
-.result.min{max-height:none;overflow:visible}
+/* 收起：回到文档流，图表自动让出高度 —— K线/成交量/指标副图全部完整可见 */
+.result.on.min{position:relative;z-index:auto;max-height:none;overflow:visible;
+  box-shadow:none;border-radius:0;padding:2px 16px 10px}
 .result.min > *:not(.grab):not(.big){display:none}
 .result.min .grab span:after{content:"展开建议"}
 .grab span:after{content:"收起看图"}
@@ -104,7 +106,13 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
 .coach-h .mv{font-size:11px;color:var(--muted)}
 .coach-h button{height:22px;padding:0 9px;border-radius:11px;border:1px solid var(--line);
   background:transparent;color:var(--muted);font-size:11px;font-family:inherit;cursor:pointer}
-.ci{background:var(--bg);border-radius:8px;padding:9px 10px;margin-bottom:6px}
+.ci{background:var(--bg);border-radius:8px;padding:9px 10px;margin-bottom:6px;cursor:pointer}
+.ci.hl{box-shadow:inset 0 0 0 1px var(--ma5)}
+/* 卡片序号：与图上标注一一对应 */
+.ci-num{display:inline-block;width:16px;height:16px;line-height:16px;border-radius:8px;
+  background:var(--ma5);color:#0f1115;font-size:10px;font-weight:600;text-align:center;
+  margin-right:6px;vertical-align:1px}
+.ci-num.good{background:var(--down)}
 .ci-t{font-size:13px;color:var(--text);font-weight:500;line-height:1.45}
 .ci-t i{font-style:normal;color:var(--ma5);font-size:11px;font-weight:400;margin-right:6px}
 .ci-d{font-size:12px;color:var(--text);opacity:.86;margin-top:5px;line-height:1.55}
@@ -340,6 +348,7 @@ function startLevel(meta, b){
   step = 0; limit = SEG; cash = CAP; shares = 0; trades = []; done = false;
   acted = false;
   offset = 0; hover = -1;
+  notes = []; noteFocus = -1;
   I = {ma5:maCalc(5), ma10:maCalc(10), ma20:maCalc(20),
        rsi:calcRSI(14), kdj:calcKDJ(), macd:calcMACD(), boll:calcBOLL(20)};
   $("acts").style.display = "block";
@@ -416,15 +425,27 @@ function esc(s){
 
 function fillCoach(){
   var body = $("coachBody"), vd = $("rVerdict");
+  notes = [];
   // 用 class 而非内联 display，否则 .result.min 的隐藏规则压不住内联样式
   if(!window.Coach){ $("coach").className = "coach off"; return; }
   var r = window.Coach.analyze({bars:bars, pre:PRE, step:step, trades:trades, code:lv.c});
   if(!r){ $("coach").className = "coach off"; return; }
   $("coach").className = "coach";
   vd.textContent = "· " + r.market.verdict;
+  // 有锚点的建议 → 在图上对应 K 线处标注，编号与卡片一一对应
+  r.items.forEach(function(it){
+    if(it.at === null || it.at === undefined) return;
+    notes.push({at:it.at, tag:it.tag || it.title.slice(0,5), side:it.side || "up",
+                good:!!it.good, no:notes.length + 1, title:it.title});
+  });
+  var ni = 0;
   body.innerHTML = r.items.map(function(it){
-    return '<div class="ci">' +
-      '<div class="ci-t"><i>' + esc(it.bookName) + '</i>' + esc(it.title) + '</div>' +
+    var has = it.at !== null && it.at !== undefined;
+    var n = has ? ni++ : -1;
+    return '<div class="ci" data-n="' + n + '">' +
+      '<div class="ci-t">' +
+        (has ? '<span class="ci-num' + (it.good ? ' good' : '') + '">' + (n + 1) + '</span>' : '') +
+        '<i>' + esc(it.bookName) + '</i>' + esc(it.title) + '</div>' +
       '<div class="ci-d">' + esc(it.diag) + '</div>' +
       '<div class="ci-r"><b>原则</b> ' + esc(it.rule) + '</div>' +
       '<div class="ci-n"><b>下次</b> ' + esc(it.next) + '</div>' +
@@ -544,6 +565,8 @@ function draw(){
   });
   ctx.font = "11px -apple-system,sans-serif"; ctx.textAlign = "left";
 
+  drawNotes();   // 结算后：把复盘结论标在对应的 K 线上
+
   // 分隔线
   ctx.strokeStyle = C.grid; ctx.lineWidth = 0.5;
   ctx.beginPath(); ctx.moveTo(PL,I0); ctx.lineTo(PL+PW,I0); ctx.stroke();
@@ -561,6 +584,89 @@ function draw(){
   }
   legend(hover >= first && hover < last ? hover : last-1);
   header();
+}
+
+/* ---------- 图上结论标注 ----------
+   每条带锚点的复盘建议，在对应 K 线处画一个「序号 + 短标签」，
+   序号与结算卡片上的序号一致。点标注 → 展开面板并定位到那条建议；
+   点卡片 → 图上定位到那根 K 线。 */
+var notes = [], noteRects = [], noteFocus = -1, noteTimer = null;
+
+function rr(x, y, w, h, r){
+  ctx.beginPath();
+  ctx.moveTo(x+r, y);
+  ctx.lineTo(x+w-r, y); ctx.arcTo(x+w, y, x+w, y+r, r);
+  ctx.lineTo(x+w, y+h-r); ctx.arcTo(x+w, y+h, x+w-r, y+h, r);
+  ctx.lineTo(x+r, y+h); ctx.arcTo(x, y+h, x, y+h-r, r);
+  ctx.lineTo(x, y+r); ctx.arcTo(x, y, x+r, y, r);
+  ctx.closePath();
+}
+
+function drawNotes(){
+  noteRects = [];
+  if(!done || !notes.length) return;
+  var ph = 19, i, j, placed = [];
+  var last = Math.min(shown, first + vc);   // last 是 draw() 的局部变量，这里要自己算
+
+  // 1) 高亮列：把结论对应的那根 K 线整列打亮（K线 + 成交量）
+  notes.forEach(function(nt){
+    if(nt.at < first || nt.at >= last) return;
+    var cw = Math.max(bw, 5);
+    ctx.fillStyle = nt.good ? "rgba(47,179,125,.16)" : "rgba(240,185,11,.16)";
+    ctx.fillRect(X(nt.at) - cw/2, T1, cw, V2 - T1);
+  });
+
+  // 2) 标签：避开 B/S 徽标与顶部图例，互相不重叠
+  ctx.font = "11px -apple-system,sans-serif";
+  notes.forEach(function(nt, idx){
+    if(nt.at < first || nt.at >= last) return;
+    var x = X(nt.at), b = bars[nt.at];
+    var side = nt.side;
+    for(j = 0; j < trades.length; j++){
+      if(trades[j].i === nt.at) side = trades[j].t === "B" ? "up" : "down";
+    }
+    var ya = side === "up" ? Y(b[2]) : Y(b[3]);
+    var tw = ctx.measureText(nt.tag).width, pw = 24 + tw + 8;
+    var px = Math.max(PL, Math.min(PL + PW - pw, x - 11));
+    var minY = T1 + 16, maxY = T2 - ph - 4;
+    var py = side === "up" ? ya - 13 - ph : ya + 13, dir = side === "up" ? -1 : 1;
+    for(i = 0; i < 8; i++){
+      var clash = false;
+      for(j = 0; j < placed.length; j++){
+        var p = placed[j];
+        if(px < p.x1 + 3 && px + pw > p.x0 - 3 && py < p.y1 + 3 && py + ph > p.y0 - 3){ clash = true; break; }
+      }
+      if(!clash) break;
+      py += dir*(ph + 4);
+      if(py < minY || py > maxY){ dir = -dir; py = dir < 0 ? ya - 13 - ph : ya + 13; }
+    }
+    py = Math.max(minY, Math.min(maxY, py));
+
+    var colr = nt.good ? "#2fb37d" : "#f0b90b";
+    // 引线：从 K 线极值连到标签
+    ctx.strokeStyle = nt.good ? "rgba(47,179,125,.75)" : "rgba(240,185,11,.75)";
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(x, ya);
+    ctx.lineTo(Math.max(px + 10, Math.min(px + pw - 10, x)), py + ph/2 < ya ? py + ph : py);
+    ctx.stroke();
+    // 标签底
+    ctx.fillStyle = "rgba(18,22,28,.94)";
+    rr(px, py, pw, ph, ph/2); ctx.fill();
+    ctx.strokeStyle = colr; ctx.lineWidth = noteFocus === idx ? 2 : 1; ctx.stroke();
+    // 序号圆
+    ctx.fillStyle = colr;
+    ctx.beginPath(); ctx.arc(px + 10, py + ph/2, 7.5, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = "#0f1115"; ctx.font = "bold 10px -apple-system,sans-serif";
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText(String(nt.no), px + 10, py + ph/2 + 0.5);
+    // 短标签
+    ctx.fillStyle = "#e8ebf0"; ctx.font = "11px -apple-system,sans-serif"; ctx.textAlign = "left";
+    ctx.fillText(nt.tag, px + 21, py + ph/2 + 0.5);
+
+    placed.push({x0:px, y0:py, x1:px+pw, y1:py+ph});
+    noteRects.push({x0:px, y0:py, x1:px+pw, y1:py+ph, idx:idx});
+  });
+  ctx.font = "11px -apple-system,sans-serif"; ctx.textAlign = "left";
 }
 
 /* ---------- 副图指标 ---------- */
@@ -697,6 +803,40 @@ var drag = null;
 function idxAt(x){ return Math.floor((x - PL)/bw) + first; }
 function maxOffset(){ return Math.max(0, shownCount() - viewCount()); }
 
+/* 把视图平移到第 i 根 K 线居中 */
+function centerOn(i){
+  var want = Math.max(0, Math.min(shown - vc, i - Math.floor(vc/2)));
+  offset = Math.max(0, Math.min(maxOffset(), shown - vc - want));
+}
+
+/* 图上标注 ↔ 建议卡片 双向定位 */
+function focusNote(idx, fromChart){
+  noteFocus = idx;
+  if(noteTimer) clearTimeout(noteTimer);
+  noteTimer = setTimeout(function(){ noteFocus = -1; draw(); }, 2000);
+  var res = $("res"), card = $("coachBody").children[idx];
+  if(fromChart){
+    // 点图上标注：展开面板并滚到对应建议
+    if(res.className.indexOf("min") >= 0) res.className = "result on";
+    draw();
+    if(card){
+      setTimeout(function(){
+        res.scrollTop = Math.max(0, card.offsetTop - 8);
+        card.className = "ci hl";
+        setTimeout(function(){ card.className = "ci"; }, 1600);
+      }, 60);
+    }
+  } else {
+    // 点建议卡片：图上定位到那根 K 线
+    if(notes[idx]) centerOn(notes[idx].at);
+    draw();
+    if(card){
+      card.className = "ci hl";
+      setTimeout(function(){ card.className = "ci"; }, 1600);
+    }
+  }
+}
+
 cv.addEventListener("pointerdown", function(e){
   cv.setPointerCapture(e.pointerId);
   drag = {x:e.clientX, off:offset};
@@ -711,7 +851,19 @@ cv.addEventListener("pointermove", function(e){
   hover = idxAt(e.clientX - r.left);
   draw();
 });
-cv.addEventListener("pointerup", function(){ drag = null; });
+cv.addEventListener("pointerup", function(e){
+  // 没拖动的轻点：命中图上标注就定位到对应建议
+  if(drag && done && Math.abs(e.clientX - drag.x) < 6){
+    var r = cv.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
+    for(var i = noteRects.length - 1; i >= 0; i--){
+      var q = noteRects[i];
+      if(mx >= q.x0 - 4 && mx <= q.x1 + 4 && my >= q.y0 - 4 && my <= q.y1 + 4){
+        focusNote(q.idx, true); break;
+      }
+    }
+  }
+  drag = null;
+});
 cv.addEventListener("pointerleave", function(){ if(!drag){ hover = -1; draw(); } });
 
 INDS.forEach(function(d){
@@ -734,11 +886,18 @@ $("bMore").onclick = extend;
 $("bSkip").onclick = newGame;
 $("bAgain").onclick = newGame;
 $("bGrab").onclick = function(){
-  // 收起后只剩把手和收益率，图表完全露出，可以拖动复盘
+  // 收起后只剩把手和收益率；面板回到文档流，图表让出高度，K线/量/指标全部可见
   var min = $("res").className.indexOf("min") >= 0;
   $("res").className = min ? "result on" : "result on min";
   draw();
 };
+$("coachBody").addEventListener("click", function(e){
+  var el = e.target;
+  while(el && el !== this && !(el.getAttribute && el.getAttribute("data-n") !== null)) el = el.parentNode;
+  if(!el || el === this) return;
+  var n = parseInt(el.getAttribute("data-n"), 10);
+  if(n >= 0) focusNote(n, false);
+});
 $("bEssence").onclick = function(){
   fillEssence();
   $("ess").className = "ess on";
