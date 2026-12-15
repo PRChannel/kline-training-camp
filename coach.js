@@ -1,6 +1,6 @@
 /* K线训练营 · 结算复盘引擎
  *
- * 依据四本经典著作的量价原则，对「本局已揭示的这段行情」和「玩家的操作」
+ * 依据七本经典著作的量价与趋势原则，对「本局已揭示的这段行情」和「玩家的操作」
  * 做诊断，输出最多 3 条有针对性的建议。每条建议都带本局的具体数字，
  * 不是泛泛的书摘。
  *
@@ -13,10 +13,13 @@
 
 /* ---------- 书籍 ---------- */
 var BOOKS = {
-  vpa:   {name:"《量价分析》",         who:"安娜·库林"},
-  onil:  {name:"《笑傲股市》",         who:"欧奈尔"},
-  liv:   {name:"《股票大作手回忆录》", who:"利弗莫尔"},
-  nison: {name:"《日本蜡烛图技术》",   who:"尼森"}
+  vpa:     {name:"《量价分析》",         who:"安娜·库林"},
+  onil:    {name:"《笑傲股市》",         who:"欧奈尔"},
+  liv:     {name:"《股票大作手回忆录》", who:"利弗莫尔"},
+  nison:   {name:"《日本蜡烛图技术》",   who:"尼森"},
+  murphy:  {name:"《期货市场技术分析》", who:"约翰·墨菲"},
+  turtle:  {name:"《海龟交易法则》",     who:"柯蒂斯·费思"},
+  wyckoff: {name:"《威科夫操盘法》",     who:"孟洪涛"}
 };
 
 /* 书摘精华：结算页「书摘」面板用 */
@@ -30,12 +33,37 @@ var ESSENCE = [
     "弹簧与上冲：低量跌破支撑又快速收复＝看涨陷阱；低量突破阻力又快速跌回＝看跌陷阱。",
     "常见错误：忽视位置（高位放量和低位放量含义相反）、看绝对量而不是相对量、忽视收盘位置。"
   ]},
+  {key:"murphy", rules:[
+    "趋势是你的朋友。均线多头排列（MA5>MA10>MA20）且价格在均线上方，才是顺势做多的环境。",
+    "均线空头排列时买入，等于站在趋势的对立面——反弹只是下跌途中的喘息。",
+    "20 日均线是中期趋势的分水岭：收盘有效跌破，意味着中期趋势转弱。",
+    "阻力位一旦被放量突破，往往转化为新的支撑位；反之支撑跌破后变成新的阻力。",
+    "跳空缺口代表市场情绪的突变：放量向上跳空是强势启动，放量向下跳空是破位信号。",
+    "技术指标不是预测工具，而是对趋势的确认——MACD、RSI、KDJ、BOLL 都只在趋势明确时才可靠。",
+    "常见错误：在震荡区里用趋势指标（均线会反复假信号），在趋势里用摆动指标（RSI/KDJ 会长期钝化）。"
+  ]},
+  {key:"wyckoff", rules:[
+    "市场由大资金主导，价格是结果，成交量是原因——先看量，再看价。",
+    "吸筹阶段：低位横盘，下跌缩量、上涨放量，供给逐渐枯竭；价格看不出所以然，只有量能能分辨。",
+    "派发阶段：高位横盘，上涨缩量、下跌放量，需求逐渐枯竭；特征与吸筹镜像对称。",
+    "弹簧（Spring）：缩量跌破支撑又迅速收复，是吸筹末期的洗盘，也是最可靠的买点之一。",
+    "上冲（Upthrust）：缩量突破阻力又迅速跌回，是派发末期的诱多，往往是最后的逃命机会。",
+    "回测必须缩量：如果回测支撑时量能比上一次还大，说明抛压未尽，趋势没走完。",
+    "常见错误：把吸筹当派发（低位放量滞涨其实是好事）、在派发区把上冲当突破追进去。"
+  ]},
   {key:"onil", rules:[
     "突破时成交量至少比均量高 40%~50%，理想是 1 倍以上。",
     "买入后亏损 7%~8% 无条件止损，从买入价算起。",
     "绝不向下摊平亏损。",
     "基底形成期成交量枯竭是健康的；基底内下跌日放量是负面信号。",
     "高位「量能翻腾」（巨量但价格不涨）是机构派发的警告。"
+  ]},
+  {key:"turtle", rules:[
+    "止损位不按固定百分比定，而按波动率定：亏损超过 2 倍 ATR（真实波动幅度）就离场。",
+    "ATR 是 14 日真实波幅的均值，衡量这只票「正常一天能晃多大」。波动大的票要给更宽的空间，波动小的票要收紧。",
+    "固定 8% 止损的缺陷：对低波动股太松（早该走了），对高波动股太紧（正常回调就被洗出）。",
+    "趋势跟踪的核心是「截断亏损，让利润奔跑」——止损由 ATR 决定，利润不设上限。",
+    "常见错误：止损位设在自己「能承受」的幅度，而不是市场波动率决定的幅度。"
   ]},
   {key:"liv", rules:[
     "市场只有一个方向：对的方向。顺势，不要跟市场争论。",
@@ -63,6 +91,47 @@ function avgBefore(a, idx, k){
 }
 function sgn(n){ return (n >= 0 ? "+" : "") + n.toFixed(1); }
 
+/* 简单移动平均：返回长度为 n 的数组，不足 k 根的位置用已有均值 */
+function sma(a, n, k){
+  var out = [];
+  for(var i = 0; i < n; i++){
+    var s = 0, c = 0;
+    for(var q = Math.max(0, i-k+1); q <= i; q++){ s += a[q]; c++; }
+    out.push(c ? s/c : 0);
+  }
+  return out;
+}
+
+/* ATR(14)：真实波动幅度的均值，海龟用它定止损宽度 */
+function atr(bars, n, k){
+  var tr = [];
+  for(var i = 0; i < n; i++){
+    var b = bars[i], pc = i > 0 ? bars[i-1][1] : b[0];
+    tr.push(Math.max(b[2]-b[3], Math.abs(b[2]-pc), Math.abs(b[3]-pc)));
+  }
+  return sma(tr, n, k);
+}
+
+/* 涨跌停幅度（%）：主板 10，创业板/科创板 20，北交所 30 */
+function limitPct(code){
+  if(!code) return 10;
+  if(/^bj/i.test(code)) return 30;
+  if(/^sz30/i.test(code) || /^sh68/i.test(code)) return 20;
+  return 10;
+}
+
+/* 前 k 根（不含当前）的最高价 / 最低价：用于识别支撑阻力与突破 */
+function priorHigh(bars, idx, k){
+  var m = -Infinity;
+  for(var q = Math.max(0, idx-k); q < idx; q++) m = Math.max(m, bars[q][2]);
+  return m === -Infinity ? null : m;
+}
+function priorLow(bars, idx, k){
+  var m = Infinity;
+  for(var q = Math.max(0, idx-k); q < idx; q++) m = Math.min(m, bars[q][3]);
+  return m === Infinity ? null : m;
+}
+
 /* 蜡烛图形态（尼森）：实体小、影线长 */
 function isHammer(b){                      // 锤子线：长下影、小实体、几乎无上影
   var r = b[2] - b[3]; if(r <= 0) return false;
@@ -81,10 +150,28 @@ function isDoji(b){                        // 十字星：开收盘几乎相同
   return r > 0 && Math.abs(b[1] - b[0]) <= r*0.1;
 }
 
+/* 威科夫形态：弹簧 / 上冲
+ * 弹簧：缩量跌破前低（支撑），但收盘站回支撑之上 → 洗盘，看涨
+ * 上冲：缩量突破前高（阻力），但收盘跌回阻力之下 → 诱多，看跌
+ */
+function isSpring(bars, k, relV){
+  if(k < 21) return false;
+  var pl = priorLow(bars, k, 20);
+  if(pl === null) return false;
+  return bars[k][3] < pl && bars[k][1] > pl && relV[k] < 0.9;
+}
+function isUpthrust(bars, k, relV){
+  if(k < 21) return false;
+  var ph = priorHigh(bars, k, 20);
+  if(ph === null) return false;
+  return bars[k][2] > ph && bars[k][1] < ph && relV[k] < 0.9;
+}
+
 /* ---------- 主分析 ----------
- * ctx: {bars, pre, step, trades:[{i,t,p,f}]}
+ * ctx: {bars, pre, step, trades:[{i,t,p,f}], code}
  *   bars  完整关卡（150 根），只用前 pre+step 根
  *   trades  玩家操作，i 是 bar 下标，t 是 "B"/"S"，f=1 表示结算时被动平仓
+ *   code  股票代码（如 sh600528），用于判断涨跌停幅度；缺省按主板 10%
  */
 function analyze(ctx){
   var bars = ctx.bars, PRE = ctx.pre, step = ctx.step, trades = ctx.trades || [];
@@ -92,18 +179,38 @@ function analyze(ctx){
   if(step < 1 || n > bars.length) return null;
 
   /* 逐根的量能 / 振幅 / 收盘位置 / 方向 */
-  var vol = [], rng = [], cpos = [], dir = [], relV = [], relR = [];
+  var vol = [], rng = [], cpos = [], dir = [], relV = [], relR = [], cls = [];
   for(i = 0; i < n; i++){
     b = bars[i];
     vol.push(b[4]);
     rng.push(Math.max(1e-9, b[2] - b[3]));
     cpos.push(b[2] > b[3] ? (b[1] - b[3])/(b[2] - b[3]) : 0.5);
     dir.push(b[1] >= b[0] ? 1 : -1);
+    cls.push(b[1]);
   }
   for(i = 0; i < n; i++){
     var av = avgBefore(vol, i, 20), ar = avgBefore(rng, i, 20);
     relV.push(av > 0 ? vol[i]/av : 1);      // 相对量能
     relR.push(ar > 0 ? rng[i]/ar : 1);      // 相对振幅
+  }
+
+  /* 趋势结构（墨菲）：均线排列、ATR、涨跌停 */
+  var ma5 = sma(cls, n, 5), ma10 = sma(cls, n, 10), ma20 = sma(cls, n, 20);
+  var at = atr(bars, n, 14);
+  var lim = limitPct(ctx.code);
+  function maAlign(k){                     // 1 多头排列 / -1 空头排列 / 0 缠绕
+    if(k < 19) return 0;
+    if(ma5[k] > ma10[k] && ma10[k] > ma20[k]) return 1;
+    if(ma5[k] < ma10[k] && ma10[k] < ma20[k]) return -1;
+    return 0;
+  }
+  /* 涨跌停：收盘价相对前收的涨幅触及限制，且收在当日极值附近 */
+  var limitUp = [], limitDn = [];
+  for(i = Math.max(1, PRE); i < n; i++){
+    var pc = bars[i-1][1], chg = (bars[i][1]/pc - 1)*100;
+    var th = lim * 0.98;                   // 留出四舍五入与复权误差
+    if(chg >= th && cpos[i] >= 0.95) limitUp.push(i);
+    else if(chg <= -th && cpos[i] <= 0.05) limitDn.push(i);
   }
 
   /* 这一段的整体特征 */
@@ -158,6 +265,18 @@ function analyze(ctx){
     for(var q = s.bi; q <= s.si; q++) mn = Math.min(mn, bars[q][3]);
     s.maxDD = (mn/s.bp - 1)*100;                 // 持有期最大浮亏
     s.afterRet = (s.si < s1) ? (endP/s.sp - 1)*100 : null;  // 卖出后还涨了多少
+    /* 趋势结构：买入时的均线排列、ATR 止损位、是否突破前高、是否跌破 MA20 */
+    s.align = maAlign(s.bi);
+    s.atr = at[s.bi];
+    s.atrStop = s.atr > 0 ? (2*s.atr/s.bp)*100 : null;      // 海龟 2 倍 ATR 止损幅度
+    s.brokeMa20 = false; s.brokeMa20Day = -1;
+    for(q = s.bi + 1; q <= s.si; q++){
+      if(bars[q][1] < ma20[q] && bars[q-1][1] >= ma20[q-1]){ s.brokeMa20 = true; s.brokeMa20Day = q - PRE + 1; }
+    }
+    var ph = priorHigh(bars, s.bi, 20);
+    s.breakout = ph !== null && bars[s.bi][1] > ph;         // 买入当天突破前 20 日高点
+    s.buyLimitUp = limitUp.indexOf(s.bi) >= 0;
+    s.sellLimitDn = limitDn.indexOf(s.si) >= 0 && !s.forced;
     heldDays += s.days;
   });
   var realTrades = nBuy + nSell;
@@ -171,13 +290,30 @@ function analyze(ctx){
   }
 
   segs.forEach(function(s){
-    /* 止损纪律 */
-    if(s.maxDD <= -8 && s.ret < 0 && s.days >= 4){
-      add(95, "onil", "浮亏超过 8% 却没有止损",
-        "第 " + s.dB + " 天买入后，最深浮亏到 " + sgn(s.maxDD) + "%，共持有 " + s.days +
-        " 天，最后以 " + sgn(s.ret) + "% 结束这一笔。",
-        "欧奈尔：买入后亏损 7%~8% 就必须卖出，没有例外。真正的好买点，几乎不会让你浮亏超过 8%。",
-        "买入前先定止损位。浮亏到 8% 当天就走，别等它自己回来。");
+    /* 止损纪律：欧奈尔固定 8% 与海龟 2 倍 ATR 取更紧的那个，
+     * 两条规则说的是同一件事（该止损没止损），合并成一条避免占掉两个名额 */
+    var hasAtr = s.atrStop !== null && s.atrStop > 0;
+    var stopPct = hasAtr ? Math.min(8, s.atrStop) : 8;      // 实际应执行的止损幅度
+    if(s.maxDD <= -stopPct && s.ret < 0 && s.days >= 4){
+      var turtleTighter = hasAtr && s.atrStop < 8;
+      var head = "第 " + s.dB + " 天买入后，最深浮亏到 " + sgn(s.maxDD) + "%，共持有 " +
+                 s.days + " 天，最后以 " + sgn(s.ret) + "% 结束这一笔。";
+      if(turtleTighter){
+        add(95, "turtle", "浮亏击穿止损位却没有止损",
+          head + "买入时 ATR(14) 为 " + s.atr.toFixed(2) + "，按海龟规则止损位在 " +
+          sgn(-s.atrStop) + "%，比欧奈尔的固定 8% 更早该走。",
+          "海龟交易法则：亏损超过 2 倍 ATR 就离场。固定 8% 的缺陷是对低波动股太松——" +
+          "这只票正常波动只有 " + s.atrStop.toFixed(1) + "%，跌到 8% 时早已是趋势破位，不是正常回调。",
+          "止损位按波动率定，不按「能承受多少」定。这只票浮亏到 " + s.atrStop.toFixed(1) + "% 就该走。");
+      } else {
+        add(95, "onil", "浮亏超过 8% 却没有止损",
+          head + (hasAtr ? "买入时 ATR(14) 为 " + s.atr.toFixed(2) + "，2 倍 ATR 对应 " +
+                   sgn(-s.atrStop) + "%，这只票波动偏大。" : ""),
+          "欧奈尔：买入后亏损 7%~8% 就必须卖出，没有例外。真正的好买点，几乎不会让你浮亏超过 8%。" +
+          (hasAtr ? "海龟会把这只票的止损放宽到 " + s.atrStop.toFixed(1) + "%，因为它波动大——但 8% 依然是硬底线。" : ""),
+          hasAtr ? "波动大的票可以按 2 倍 ATR 放宽到 " + s.atrStop.toFixed(1) + "%，但别超过 8%。买入前先把这个数字定下来。"
+                  : "买入前先定止损位。浮亏到 8% 当天就走，别等它自己回来。");
+      }
     }
     /* 高位缩量追高 */
     if(s.posPct >= 0.75 && s.relV < 1.0){
@@ -217,6 +353,55 @@ function analyze(ctx){
         Math.round(s.posPct*100) + "% 分位，最终 " + sgn(s.ret) + "%。",
         "欧奈尔：关键点上的放量，是机构真实需求的展示。",
         "保持这个习惯——放量、位置不高、拿得住。");
+    }
+
+    /* ---- 墨菲：趋势结构 ---- */
+    /* 空头排列里买入 */
+    if(s.align === -1 && s.ret < 0){
+      add(83, "murphy", "在均线空头排列时买入",
+        "第 " + s.dB + " 天买入时，MA5 < MA10 < MA20 呈空头排列，价格在 MA20（" +
+        ma20[s.bi].toFixed(2) + "）下方，这一笔最终 " + sgn(s.ret) + "%。",
+        "墨菲：趋势是你的朋友。均线空头排列说明中期趋势向下，此时买入是在跟趋势对抗，反弹往往只是下跌途中的喘息。",
+        "等 MA5 上穿 MA10、且价格站上 MA20 之后再考虑。趋势没转向前，抄底的成功率很低。");
+    }
+    /* 跌破 MA20 却没走 */
+    if(s.brokeMa20 && s.si - (s.brokeMa20Day + PRE - 1) >= 3 && s.ret < 0){
+      add(81, "murphy", "跌破 20 日均线后没有离场",
+        "第 " + s.brokeMa20Day + " 天收盘跌破 MA20，你又持有到第 " + s.dS + " 天，" +
+        "这一笔最终 " + sgn(s.ret) + "%。",
+        "墨菲：20 日均线是中期趋势的分水岭。收盘有效跌破，意味着中期趋势已经转弱。",
+        "把 MA20 当作持仓的纪律线：跌破就先减仓，别等它跌透再决定。");
+    }
+    /* 做对了：顺势放量突破前高 */
+    if(s.breakout && s.relV >= 1.3 && s.ret > 0){
+      add(73, "murphy", "顺势放量突破前高",
+        "第 " + s.dB + " 天放量（" + s.relV.toFixed(2) + " 倍）突破前 20 日高点，且均线呈" +
+        (s.align === 1 ? "多头排列" : "上行态势") + "，最终 " + sgn(s.ret) + "%。",
+        "墨菲：阻力位一旦被放量突破，往往转化为新的支撑。欧奈尔的「关键点」说的也是同一件事。",
+        "这是教科书式的买点。突破后回踩不破前高，就是加码或继续持有的信号。");
+    }
+
+    /* ---- 威科夫：弹簧与上冲 ---- */
+    /* 买入后遇到上冲（诱多） */
+    if(s.bi > 0 && isUpthrust(bars, s.bi, relV)){
+      add(79, "wyckoff", "买入时正好撞上「上冲」",
+        "第 " + s.dB + " 天缩量突破前高又迅速跌回，是典型的上冲（诱多）。这一笔最终 " + sgn(s.ret) + "%。",
+        "威科夫：缩量突破阻力又快速跌回，是派发末期的诱多——大资金借突破的假象把货倒给追高的人。",
+        "突破要验证：真突破必须放量且站稳。缩量突破、第二天就跌回，是假突破，别追。");
+    }
+
+    /* ---- A股特有：涨跌停 ---- */
+    if(s.buyLimitUp){
+      add(77, "murphy", "在涨停板上买入",
+        "第 " + s.dB + " 天该股涨停（+" + lim + "% 限制），收在当日最高价。",
+        "涨停板封死时，真实交易里你很可能排不上单——买不进。游戏里能成交，但实盘不行。",
+        "别在涨停板上追。等它开板或次日回调，量价结构看得更清楚再决定。");
+    }
+    if(s.sellLimitDn){
+      add(80, "murphy", "在跌停板上卖出",
+        "第 " + s.dS + " 天该股跌停（-" + lim + "% 限制），收在当日最低价。",
+        "跌停板封死时，真实交易里你很可能卖不掉——只能挂单排队。游戏里能成交，但实盘不行。",
+        "这就是为什么要提前设止损：等跌到封板再想跑，往往已经跑不掉了。");
     }
   });
 
@@ -258,6 +443,113 @@ function analyze(ctx){
       "行情涨了 " + segRet.toFixed(1) + "%，但上涨日的均量只有下跌日的 " + volRatio.toFixed(2) + " 倍。",
       "量价分析：价涨量缩是最可靠的反转预警之一。追高的人越来越少，上涨正在失去动力。",
       "遇到这种结构别追高，等回调到支撑位再看。");
+  }
+
+  /* ---- 威科夫：吸筹 / 派发阶段判定 ----
+   * 价格横盘（区间振幅有限）时，用「上涨日均量 ÷ 下跌日均量」分辨：
+   * 低位横盘 + 上涨放量 = 吸筹；高位横盘 + 上涨缩量 = 派发。
+   * 阈值取 1.0：A 股上涨日均量天然略高（实测中位数 1.15），
+   * 用 0.85 判定「上涨缩量」几乎不会触发。
+   */
+  var bandW = hi > lo ? (hi - lo)/lo*100 : 0;
+  var endPos = hi > lo ? (endP - lo)/(hi - lo) : 0.5;
+  var flatSeg = Math.abs(segRet) <= 6 && bandW <= 22 && step >= 15;
+  if(flatSeg && volRatio >= 1.15 && endPos <= 0.55){
+    add(76, "wyckoff", "低位横盘 + 上涨放量，像吸筹",
+      "这段行情基本横盘（振幅 " + bandW.toFixed(1) + "%，收在区间 " +
+      Math.round(endPos*100) + "% 分位），" +
+      "但上涨日的均量是下跌日的 " + volRatio.toFixed(2) + " 倍。",
+      "威科夫：吸筹和派发在价格上都是横的，只有成交量能分辨。低位横盘时上涨放量、下跌缩量，说明大资金在悄悄收货。",
+      "吸筹区里别急着追涨杀跌。真正的买点是「弹簧」——缩量跌破支撑又迅速收复，那是最后的洗盘。");
+  }
+  if(flatSeg && volRatio <= 1.0 && endPos >= 0.45){
+    add(75, "wyckoff", "高位横盘 + 上涨缩量，像派发",
+      "这段行情基本横盘（振幅 " + bandW.toFixed(1) + "%，收在区间 " +
+      Math.round(endPos*100) + "% 分位），" +
+      "上涨日的均量只有下跌日的 " + volRatio.toFixed(2) + " 倍——" +
+      (volRatio < 0.9 ? "上涨明显缺量。" : "上涨并没有量能优势。"),
+      "威科夫：高位横盘时上涨缩量、下跌放量，说明大资金在借横盘出货。价格还撑得住，但需求已经在枯竭。",
+      "派发区里别把「上冲」当突破追进去——缩量突破又跌回，是最后的逃命机会，不是买点。");
+  }
+  /* 弹簧（看涨）与上冲（看跌）——全段扫描 */
+  var springs = [], thrusts = [];
+  for(i = Math.max(PRE, 21); i <= s1; i++){
+    if(isSpring(bars, i, relV)) springs.push(i);
+    else if(isUpthrust(bars, i, relV)) thrusts.push(i);
+  }
+  if(springs.length && segRet > -3){
+    var sp = springs[0];
+    add(72, "wyckoff", "出现了「弹簧」",
+      "第 " + (sp - PRE + 1) + " 天缩量（" + relV[sp].toFixed(2) + " 倍）跌破前 20 日低点，" +
+      "收盘却站回支撑之上。",
+      "威科夫：弹簧是吸筹末期的洗盘——大资金故意打压制造恐慌，把最后一批筹码震出来，然后迅速拉回。",
+      "弹簧是较可靠的买点，但要用次日放量收阳来确认。缩量回踩不破前低，就是加码的机会。");
+  }
+  if(thrusts.length && segRet < 3){
+    var tu = thrusts[0];
+    add(71, "wyckoff", "出现了「上冲」",
+      "第 " + (tu - PRE + 1) + " 天缩量（" + relV[tu].toFixed(2) + " 倍）突破前 20 日高点，" +
+      "收盘却跌回阻力之下。",
+      "威科夫：上冲是派发末期的诱多——大资金借突破的假象，把货倒给追高的人。",
+      "真突破必须放量且站稳。缩量突破、次日就跌回，是假突破，离场而不是进场。");
+  }
+
+  /* ---- 墨菲：整段趋势结构 ---- */
+  var endAlign = maAlign(s1);
+  if(endAlign === 1 && segRet >= 5){
+    add(68, "murphy", "均线呈多头排列，趋势明确",
+      "结算时 MA5（" + ma5[s1].toFixed(2) + "）> MA10（" + ma10[s1].toFixed(2) +
+      "）> MA20（" + ma20[s1].toFixed(2) + "），行情涨了 " + segRet.toFixed(1) + "%。",
+      "墨菲：均线多头排列是顺势做多的环境。这种结构里最好的操作往往是不动——趋势指标在趋势明确时才可靠。",
+      "顺势行情里别用 RSI/KDJ 找卖点，它们会长期钝化。跌破 MA20 才是离场信号。");
+  }
+  if(endAlign === -1 && segRet <= -5){
+    add(67, "murphy", "均线呈空头排列，趋势向下",
+      "结算时 MA5（" + ma5[s1].toFixed(2) + "）< MA10（" + ma10[s1].toFixed(2) +
+      "）< MA20（" + ma20[s1].toFixed(2) + "），行情跌了 " + Math.abs(segRet).toFixed(1) + "%。",
+      "墨菲：均线空头排列时，任何反弹都只是下跌途中的喘息。趋势向下时，现金比仓位更值钱。",
+      "别在空头排列里抄底。等 MA5 上穿 MA10、价格站上 MA20，趋势转向的信号才成立。");
+  }
+  /* 跳空缺口：放量向上跳空是强势启动 */
+  var gaps = [];
+  for(i = Math.max(PRE, 1); i <= s1; i++){
+    if(bars[i][3] > bars[i-1][2] && relV[i] >= 1.3) gaps.push({i:i, up:true});
+    else if(bars[i][2] < bars[i-1][3] && relV[i] >= 1.3) gaps.push({i:i, up:false});
+  }
+  if(gaps.length){
+    var g = gaps[0];
+    add(64, "murphy", g.up ? "出现放量向上跳空" : "出现放量向下跳空",
+      "第 " + (g.i - PRE + 1) + " 天" + (g.up ? "向上" : "向下") + "跳空，量能是均量的 " +
+      relV[g.i].toFixed(2) + " 倍。",
+      g.up ? "墨菲：放量向上跳空代表市场情绪的突变，是强势启动的信号。缺口不补，趋势往往延续。"
+           : "墨菲：放量向下跳空是破位信号。缺口一旦形成，往往成为后续反弹的阻力。",
+      g.up ? "跳空缺口在三天内不被回补，是强势的证明；回补了，说明这次启动不牢靠。"
+           : "向下跳空后别急着抄底。等缺口被回补、或者出现放量止跌，再考虑进场。");
+  }
+  /* 连续涨停 / 跌停 */
+  if(limitUp.length >= 2){
+    var streak = 1, mx = 1;
+    for(i = 1; i < limitUp.length; i++){
+      if(limitUp[i] === limitUp[i-1] + 1){ streak++; mx = Math.max(mx, streak); } else streak = 1;
+    }
+    if(mx >= 2){
+      add(65, "murphy", "出现连续涨停",
+        "这段里有 " + mx + " 个连续涨停（" + lim + "% 限制）。",
+        "连续涨停时成交量往往萎缩——想卖的人卖不掉，买的人排不上队。价格已经脱离基本面。",
+        "涨停板上追不进去。开板那天通常伴随巨量，那是多空第一次真正的换手，别在那天追。");
+    }
+  }
+  if(limitDn.length >= 2){
+    var dstreak = 1, dmx = 1;
+    for(i = 1; i < limitDn.length; i++){
+      if(limitDn[i] === limitDn[i-1] + 1){ dstreak++; dmx = Math.max(dmx, dstreak); } else dstreak = 1;
+    }
+    if(dmx >= 2){
+      add(66, "murphy", "出现连续跌停",
+        "这段里有 " + dmx + " 个连续跌停（" + lim + "% 限制）。",
+        "连续跌停是最危险的形态：每天只有卖盘没有买盘，持仓根本跑不掉。",
+        "这就是「止损要提前」的原因。等跌到封板再想跑，往往已经来不及了。");
+    }
   }
   /* 买入高潮 */
   var bc = climax.filter(function(c){ return c.up && c.cpos <= 0.4; });
@@ -381,9 +673,17 @@ function analyze(ctx){
   } else {
     verdict = "横盘震荡，方向不明";
   }
+  /* 补上趋势结构与波动率 */
+  verdict += endAlign === 1 ? " · 均线多头排列"
+           : endAlign === -1 ? " · 均线空头排列" : "";
+  if(limitUp.length || limitDn.length){
+    verdict += " · 涨停 " + limitUp.length + " 次 / 跌停 " + limitDn.length + " 次";
+  }
 
   return {
-    market: {ret:segRet, volRatio:volRatio, hi:hi, lo:lo, verdict:verdict, an:an},
+    market: {ret:segRet, volRatio:volRatio, hi:hi, lo:lo, verdict:verdict, an:an,
+             align:endAlign, atr:at[s1], limitPct:lim,
+             limitUp:limitUp.length, limitDn:limitDn.length},
     stats:  {buys:nBuy, sells:nSell, realTrades:realTrades,
              heldDays:heldDays, flatDays:flatDays, segs:segs},
     items:  items
