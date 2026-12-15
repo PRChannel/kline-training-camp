@@ -76,6 +76,14 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
   font-family:inherit;cursor:pointer;width:auto}
 .chips button.on{background:#2b3444;color:var(--text);border-color:#3d4a60}
 
+/* 结算后的「放大看图 / 回到全图」开关：放在图表右上角，避开价格轴 */
+.zbtn{display:none;position:absolute;right:52px;top:6px;z-index:3;overflow:hidden;
+  height:24px;padding:0 10px;border-radius:12px;border:1px solid var(--line);
+  background:rgba(22,26,33,.92);color:var(--text);font-size:11px;font-weight:400;
+  font-family:inherit;cursor:pointer}
+.zbtn.on{display:block}
+.zbtn.zoomed{border-color:#3d4a60;background:#2b3444}
+
 .acts{background:var(--panel);border-top:1px solid var(--line);padding:12px 16px 16px}
 .btns{display:flex;gap:10px}
 .btns button{flex:1;height:48px;border:0;border-radius:10px;font-size:16px;font-weight:500;
@@ -95,7 +103,7 @@ button.press{transform:scale(.92);filter:brightness(1.5)}
 .rp{position:absolute;border-radius:50%;background:rgba(255,255,255,.5);
   transform:translate(-50%,-50%) scale(0);pointer-events:none;
   animation:rp .46s ease-out forwards}
-.b-skip .rp,.chips button .rp,.coach-h button .rp,.ess-h button .rp{
+.b-skip .rp,.chips button .rp,.coach-h button .rp,.ess-h button .rp,.zbtn .rp{
   background:rgba(255,255,255,.24)}
 @keyframes rp{to{transform:translate(-50%,-50%) scale(1);opacity:0}}
 /* 已操作：保持高亮 + 白描边，和「没点」彻底区分开 */
@@ -134,12 +142,14 @@ button.press{transform:scale(.92);filter:brightness(1.5)}
   background:var(--panel);border-top:1px solid var(--line);
   border-radius:14px 14px 0 0;box-shadow:0 -10px 30px rgba(0,0,0,.55);
   padding:4px 16px 16px}
-/* 把手：点击收起面板看图 / 展开看建议 */
-.grab{display:block;width:100%;height:22px;border:0;background:transparent;
-  cursor:pointer;padding:0;position:relative;font-family:inherit}
-.grab:before{content:"";position:absolute;left:50%;top:8px;width:38px;height:4px;
+/* 把手：点击收起面板看图 / 展开看建议；也支持上滑展开、下滑收起。
+   sticky 吸顶：面板展开后可滚动，把手必须始终留在视口里，否则滚到某条建议后
+   就再也点不到收起/展开，也没法滑。 */
+.grab{display:block;width:100%;height:26px;border:0;background:var(--panel);
+  cursor:pointer;padding:0;position:sticky;top:0;z-index:2;font-family:inherit;touch-action:none}
+.grab:before{content:"";position:absolute;left:50%;top:10px;width:38px;height:4px;
   margin-left:-19px;border-radius:2px;background:#39424f}
-.grab span{position:absolute;right:0;top:5px;font-size:11px;color:var(--muted)}
+.grab span{position:absolute;right:0;top:7px;font-size:11px;color:var(--muted)}
 /* 收起：回到文档流，图表自动让出高度 —— K线/成交量/指标副图全部完整可见 */
 .result.on.min{position:relative;z-index:auto;max-height:none;overflow:visible;
   box-shadow:none;border-radius:0;padding:2px 16px 10px}
@@ -256,6 +266,7 @@ button.press{transform:scale(.92);filter:brightness(1.5)}
     <canvas id="cv"></canvas>
     <div class="legend" id="lg"></div>
     <div class="chips" id="chips"></div>
+    <button class="zbtn" id="bZoom">放大看图</button>
   </div>
 
   <div class="acts" id="acts">
@@ -355,10 +366,16 @@ function loadChunk(name, cb){
   document.head.appendChild(s);
 }
 var offset = 0, VIEW = 60, hover = -1, I = {};
+var zoom = 1;                      // 结算后的放大倍数，1 = 全图
 var cv = document.getElementById("cv"), ctx = cv.getContext("2d");
 var $ = function(id){ return document.getElementById(id); };
 
-function viewCount(){ return done ? PRE + step : VIEW; }
+function viewCount(){
+  if(!done) return VIEW;
+  var all = PRE + step;
+  // 放大后只画一小段，K 线变宽、标注拉开距离，才看得清细节
+  return zoom <= 1.01 ? all : Math.max(16, Math.round(all / zoom));
+}
 function shownCount(){ return PRE + step; }      // 结算后也只揭示玩家实际走完的部分
 
 /* ---------- 指标计算（全序列一次算完，绘制时只画到已揭示部分） ---------- */
@@ -467,6 +484,7 @@ function startLevel(meta, b){
   acted = false;
   offset = 0; hover = -1;
   notes = []; noteFocus = -1;
+  zoomReset();
   loading = false; setLoad(false);
   markActed(null);
   $("hint").textContent = "全仓 · 按当日收盘价成交 · 每天只能操作一次";
@@ -518,6 +536,7 @@ function settle(){
     trades.push({i:PRE+step-1, t:"S", p:p, f:1});   // f=1：结算被动平仓，不是玩家决策
   }
   done = true; offset = 0; hover = -1;
+  zoomReset();
   $("acts").style.display = "none";   // 收起操作栏，图表拿回全部高度
   $("res").className = "result on";   // 结算面板以浮层盖在图表之上
   fillResult();        // 先填结算内容，布局稳定后再画图
@@ -546,6 +565,12 @@ function esc(s){
   return String(s).replace(/[&<>"]/g, function(c){
     return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];
   });
+}
+
+/* 按 data-n 找卡片。不能用 children[idx]：idx 是「有锚点的建议」序号，
+   而 children 里还包含没有锚点（data-n="-1"）的卡片，下标会整体错位。 */
+function cardOf(n){
+  return $("coachBody").querySelector('.ci[data-n="' + n + '"]');
 }
 
 function fillCoach(){
@@ -712,6 +737,7 @@ function draw(){
   }
   legend(hover >= first && hover < last ? hover : last-1);
   header();
+  syncZoom();
 }
 
 /* ---------- 图上结论标注 ----------
@@ -1017,7 +1043,7 @@ function markActed(type){
   s.textContent = type === "sell" ? "已卖出 ✓" : "卖出";
 }
 
-["bBuy","bSell","bNext","bMore","bAgain","bSkip","bEssence","bEssClose"].forEach(function(id){
+["bBuy","bSell","bNext","bMore","bAgain","bSkip","bEssence","bEssClose","bZoom"].forEach(function(id){
   bindPress($(id));
 });
 
@@ -1031,32 +1057,60 @@ function centerOn(i){
   offset = Math.max(0, Math.min(maxOffset(), shown - vc - want));
 }
 
-/* 图上标注 ↔ 建议卡片 双向定位 */
-function focusNote(idx, fromChart){
+/* ---------- 放大看图 ----------
+   结算后默认是全图，标注和 K 线挤在一起看不清。
+   点标注 / 点建议卡片 → 放大到那根 K 线附近；再点「全图」还原。 */
+var ZOOM_BARS = 20;                // 放大后视图里保留的 K 线根数
+
+function zoomTo(i){
+  if(!done) return;
+  var all = PRE + step;
+  zoom = all <= ZOOM_BARS + 4 ? 1 : all / ZOOM_BARS;
+  shown = shownCount(); vc = viewCount();
+  centerOn(i);
+}
+
+function zoomReset(){
+  zoom = 1; offset = 0;
+}
+
+/* 右上角的「放大看图 / 回到全图」开关 */
+function syncZoom(){
+  var b = $("bZoom");
+  if(!done){ b.className = "zbtn"; return; }
+  var z = zoom > 1.01;
+  b.className = "zbtn on" + (z ? " zoomed" : "");
+  b.textContent = z ? "回到全图" : "放大看图";
+}
+
+/* 把面板滚到指定卡片（用 rect 差值，不依赖 offsetParent 链） */
+function scrollToCard(card){
+  var res = $("res");
+  if(!card || res.className.indexOf("min") >= 0) return;
+  var rr = res.getBoundingClientRect(), cr = card.getBoundingClientRect();
+  res.scrollTop += cr.top - rr.top - 8;
+}
+
+/* 图上标注 ↔ 建议卡片 双向定位
+   点标注或点卡片都只做「聚焦」：放大到那根 K 线并高亮，面板开合交给把手。
+   （早期版本点标注会强制展开面板，结果面板盖住图表，放大就白做了。） */
+function hlCard(card){
+  if(!card) return;
+  card.className = "ci hl";
+  setTimeout(function(){ if(card.className === "ci hl") card.className = "ci"; }, 1600);
+}
+
+function focusNote(idx){
+  if(!notes[idx]) return;
   noteFocus = idx;
   if(noteTimer) clearTimeout(noteTimer);
-  noteTimer = setTimeout(function(){ noteFocus = -1; draw(); }, 2000);
-  var res = $("res"), card = $("coachBody").children[idx];
-  if(fromChart){
-    // 点图上标注：展开面板并滚到对应建议
-    if(res.className.indexOf("min") >= 0) res.className = "result on";
-    draw();
-    if(card){
-      setTimeout(function(){
-        res.scrollTop = Math.max(0, card.offsetTop - 8);
-        card.className = "ci hl";
-        setTimeout(function(){ card.className = "ci"; }, 1600);
-      }, 60);
-    }
-  } else {
-    // 点建议卡片：图上定位到那根 K 线
-    if(notes[idx]) centerOn(notes[idx].at);
-    draw();
-    if(card){
-      card.className = "ci hl";
-      setTimeout(function(){ card.className = "ci"; }, 1600);
-    }
-  }
+  noteTimer = setTimeout(function(){ noteFocus = -1; draw(); }, 2400);
+  var card = cardOf(idx), res = $("res");
+  zoomTo(notes[idx].at);          // 放大到这根 K 线附近
+  // 面板展开时会盖住图，放大就白做了 —— 一律先收起，让 K 线完整露出来
+  if(res.className.indexOf("min") < 0) res.className = "result on min";
+  draw();
+  hlCard(card);                   // 卡片高亮留着，再展开时配合 scrollToCard 定位
 }
 
 cv.addEventListener("pointerdown", function(e){
@@ -1074,13 +1128,13 @@ cv.addEventListener("pointermove", function(e){
   draw();
 });
 cv.addEventListener("pointerup", function(e){
-  // 没拖动的轻点：命中图上标注就定位到对应建议
+  // 没拖动的轻点：命中图上标注就聚焦放大到那根 K 线
   if(drag && done && Math.abs(e.clientX - drag.x) < 6){
     var r = cv.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
     for(var i = noteRects.length - 1; i >= 0; i--){
       var q = noteRects[i];
-      if(mx >= q.x0 - 4 && mx <= q.x1 + 4 && my >= q.y0 - 4 && my <= q.y1 + 4){
-        focusNote(q.idx, true); break;
+      if(mx >= q.x0 - 6 && mx <= q.x1 + 6 && my >= q.y0 - 8 && my <= q.y1 + 8){
+        focusNote(q.idx); break;
       }
     }
   }
@@ -1111,19 +1165,70 @@ $("bAgain").onclick = newGame;
 $("load").onclick = function(){
   if(this.className.indexOf("err") >= 0) newGame();   // 加载失败后点浮层重试
 };
-$("bGrab").onclick = function(){
-  // 收起后只剩把手和收益率；面板回到文档流，图表让出高度，K线/量/指标全部可见
-  var min = $("res").className.indexOf("min") >= 0;
-  $("res").className = min ? "result on" : "result on min";
+/* 把手：点击切换；也支持上滑展开、下滑收起 */
+function togglePanel(toMin){
+  var res = $("res");
+  var min = res.className.indexOf("min") >= 0;
+  var want = toMin === undefined ? !min : toMin;
+  if(want === min) return;
+  res.className = want ? "result on min" : "result on";
   draw();
+  // 刚在图上点过标注：展开时把对应建议滚进视野，标注和文字能对上
+  if(!want && noteFocus >= 0){
+    var card = cardOf(noteFocus);
+    if(card) setTimeout(function(){ scrollToCard(card); }, 60);
+  }
+}
+
+/* 把手滑动手势：上滑 = 展开看建议，下滑 = 收起看图。
+   滑动已生效时吃掉紧随其后的那一次 click，避免「滑完又切换回去」。
+   标志必须在 pointerup 之后的下一个宏任务清掉：浏览器会在 touchend 后立刻派发 click，
+   置零太早会被 click 看到，太晚（不置零）会吞掉下一次真正的点击。 */
+var grabSwiped = false;
+$("bGrab").onclick = function(){
+  if(grabSwiped){ grabSwiped = false; return; }
+  togglePanel();
 };
+(function(){
+  var g = $("bGrab"), y0 = null;
+  g.addEventListener("pointerdown", function(e){
+    y0 = e.clientY; grabSwiped = false;
+    try { g.setPointerCapture(e.pointerId); } catch(err){}
+  });
+  g.addEventListener("pointermove", function(e){
+    if(y0 === null || grabSwiped) return;
+    var dy = e.clientY - y0;
+    if(Math.abs(dy) < 24) return;                 // 阈值：太小的抖动不算滑动
+    grabSwiped = true;
+    togglePanel(dy > 0);                         // 往下滑 → 收起；往上滑 → 展开
+  });
+  ["pointerup","pointercancel"].forEach(function(t){
+    g.addEventListener(t, function(){
+      y0 = null;
+      setTimeout(function(){ grabSwiped = false; }, 0);
+    });
+  });
+})();
+
 $("coachBody").addEventListener("click", function(e){
   var el = e.target;
   while(el && el !== this && !(el.getAttribute && el.getAttribute("data-n") !== null)) el = el.parentNode;
   if(!el || el === this) return;
   var n = parseInt(el.getAttribute("data-n"), 10);
-  if(n >= 0) focusNote(n, false);
+  if(n >= 0) focusNote(n);
 });
+$("bZoom").onclick = function(){
+  if(!done) return;
+  if(zoom > 1.01){
+    zoomReset();
+  } else {
+    // 放大到「当前视图中间」那根；刚点过标注就对准那根
+    var at = noteFocus >= 0 && notes[noteFocus] ? notes[noteFocus].at
+           : Math.round(first + vc/2);
+    zoomTo(at);
+  }
+  draw();
+};
 $("bEssence").onclick = function(){
   fillEssence();
   $("ess").className = "ess on";
