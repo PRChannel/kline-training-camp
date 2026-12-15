@@ -468,6 +468,7 @@ function fillEssence(){
 
 /* ---------- 渲染 ---------- */
 var W, H, PW, PL, PR, T1, T2, I0, I1, I2, V1, V2, bw, first, shown, vc, X, Y, VW;
+var LANE = 26, laneOn = false;   // 结论轨高度 / 是否启用
 
 function layout(){
   var r = cv.getBoundingClientRect(), d = window.devicePixelRatio || 1;
@@ -475,8 +476,10 @@ function layout(){
   cv.width = Math.round(W*d); cv.height = Math.round(H*d);
   ctx.setTransform(d,0,0,d,0,0);
   PL = 8; PR = 46; PW = W - PL - PR;
-  T1 = 34; T2 = H*0.48;                       // 主图
-  V1 = T2 + 10; V2 = H*0.66;                  // 成交量
+  // 结算后有标注：主图下方让出一条「结论轨」，标签不再压在 K 线上
+  laneOn = done && notes.length > 0;
+  T1 = 34; T2 = H*0.48 - (laneOn ? LANE : 0);   // 主图
+  V1 = T2 + (laneOn ? LANE + 6 : 10); V2 = H*0.66;   // 成交量
   I0 = V2 + 32; I1 = I0 + 15; I2 = H - 16;    // 指标副图
   bw = PW / viewCount();
   $("chips").style.top = (V2 + 5) + "px";
@@ -556,7 +559,7 @@ function draw(){
   trades.forEach(function(t){
     if(t.i < first || t.i >= last) return;
     var x = X(t.i), buy = t.t === "B";
-    var y = buy ? Math.min(Y(bars[t.i][3]) + 12, T2 + 4) : Math.max(Y(bars[t.i][2]) - 12, T1 - 4);
+    var y = buy ? Math.min(Y(bars[t.i][3]) + 12, T2 - 9) : Math.max(Y(bars[t.i][2]) - 12, T1 - 4);
     ctx.fillStyle = buy ? C.up : C.down;
     ctx.beginPath(); ctx.arc(x, y, 7, 0, Math.PI*2); ctx.fill();
     ctx.fillStyle = "#fff";
@@ -588,9 +591,10 @@ function draw(){
 }
 
 /* ---------- 图上结论标注 ----------
-   每条带锚点的复盘建议，在对应 K 线处画一个「序号 + 短标签」，
-   序号与结算卡片上的序号一致。点标注 → 展开面板并定位到那条建议；
-   点卡片 → 图上定位到那根 K 线。 */
+   标签统一放在主图下方的「结论轨」里，用细引线连到对应 K 线，
+   这样标注永远不会压在 K 线或 B/S 徽标上。
+   序号与结算卡片一致：点标注 → 展开面板并定位到那条建议；
+   点建议卡片 → 图上定位到那根 K 线。 */
 var notes = [], noteRects = [], noteFocus = -1, noteTimer = null;
 
 function rr(x, y, w, h, r){
@@ -603,69 +607,106 @@ function rr(x, y, w, h, r){
   ctx.closePath();
 }
 
+/* 轨道内横向排布：尽量让序号圆对准 K 线；先往右让，放不下再整体往左回推。
+   实在挤不下（宽度不够）才退化成只画序号。 */
+function layoutNotes(list, textMode){
+  var gap = 5, i, out = [];
+  list.forEach(function(o){
+    var x = X(o.nt.at);
+    var pw = textMode ? 21 + ctx.measureText(o.nt.tag).width + 9 : 19;
+    out.push({idx:o.idx, nt:o.nt, x:x, pw:pw, px:Math.max(PL, Math.min(PL+PW-pw, x-10))});
+  });
+  out.sort(function(a,b){ return a.x - b.x; });
+  // 往右推开
+  for(i = 1; i < out.length; i++){
+    var p = out[i-1], c = out[i];
+    if(c.px < p.px + p.pw + gap) c.px = p.px + p.pw + gap;
+  }
+  // 右边溢出 → 贴右边界，再从右往左回推
+  var n = out.length, tail = out[n-1];
+  if(tail.px + tail.pw > PL + PW){
+    tail.px = PL + PW - tail.pw;
+    for(i = n-2; i >= 0; i--){
+      var nx = out[i+1], cu = out[i];
+      if(cu.px + cu.pw + gap > nx.px) cu.px = nx.px - cu.pw - gap;
+    }
+  }
+  // 回推后左边溢出 → 宽度真的不够
+  for(i = 0; i < n; i++){
+    if(out[i].px < PL) return null;
+  }
+  return out;
+}
+
 function drawNotes(){
   noteRects = [];
   if(!done || !notes.length) return;
-  var ph = 19, i, j, placed = [];
+  var ph = 18, i, j;
   var last = Math.min(shown, first + vc);   // last 是 draw() 的局部变量，这里要自己算
+  // 保留原始下标：点标注要定位到对应的建议卡片
+  var vis = [];
+  notes.forEach(function(nt, idx){
+    if(nt.at >= first && nt.at < last) vis.push({nt:nt, idx:idx});
+  });
+  if(!vis.length) return;
 
-  // 1) 高亮列：把结论对应的那根 K 线整列打亮（K线 + 成交量）
-  notes.forEach(function(nt){
-    if(nt.at < first || nt.at >= last) return;
-    var cw = Math.max(bw, 5);
-    ctx.fillStyle = nt.good ? "rgba(47,179,125,.16)" : "rgba(240,185,11,.16)";
-    ctx.fillRect(X(nt.at) - cw/2, T1, cw, V2 - T1);
+  // 1) 高亮列：把结论对应的那根 K 线整列打亮（主图 + 成交量），一眼找到是哪一根
+  vis.forEach(function(o){
+    var cw = Math.max(bw, 5), x = X(o.nt.at);
+    ctx.fillStyle = o.nt.good ? "rgba(47,179,125,.13)" : "rgba(240,185,11,.13)";
+    ctx.fillRect(x - cw/2, T1, cw, T2 - T1);
+    ctx.fillRect(x - cw/2, V1, cw, V2 - V1);
   });
 
-  // 2) 标签：避开 B/S 徽标与顶部图例，互相不重叠
-  ctx.font = "11px -apple-system,sans-serif";
-  notes.forEach(function(nt, idx){
-    if(nt.at < first || nt.at >= last) return;
-    var x = X(nt.at), b = bars[nt.at];
-    var side = nt.side;
-    for(j = 0; j < trades.length; j++){
-      if(trades[j].i === nt.at) side = trades[j].t === "B" ? "up" : "down";
-    }
-    var ya = side === "up" ? Y(b[2]) : Y(b[3]);
-    var tw = ctx.measureText(nt.tag).width, pw = 24 + tw + 8;
-    var px = Math.max(PL, Math.min(PL + PW - pw, x - 11));
-    var minY = T1 + 16, maxY = T2 - ph - 4;
-    var py = side === "up" ? ya - 13 - ph : ya + 13, dir = side === "up" ? -1 : 1;
-    for(i = 0; i < 8; i++){
-      var clash = false;
-      for(j = 0; j < placed.length; j++){
-        var p = placed[j];
-        if(px < p.x1 + 3 && px + pw > p.x0 - 3 && py < p.y1 + 3 && py + ph > p.y0 - 3){ clash = true; break; }
-      }
-      if(!clash) break;
-      py += dir*(ph + 4);
-      if(py < minY || py > maxY){ dir = -dir; py = dir < 0 ? ya - 13 - ph : ya + 13; }
-    }
-    py = Math.max(minY, Math.min(maxY, py));
+  // 2) 结论轨底：一条极淡的带子，和主图区分开
+  var ly = T2 + 4;
+  ctx.fillStyle = "rgba(255,255,255,.028)";
+  ctx.fillRect(PL, T2 + 1, PW, LANE - 2);
+  ctx.strokeStyle = C.grid; ctx.lineWidth = 0.5;
+  ctx.beginPath(); ctx.moveTo(PL, T2 + 1); ctx.lineTo(PL + PW, T2 + 1); ctx.stroke();
 
-    var colr = nt.good ? "#2fb37d" : "#f0b90b";
-    // 引线：从 K 线极值连到标签
-    ctx.strokeStyle = nt.good ? "rgba(47,179,125,.75)" : "rgba(240,185,11,.75)";
-    ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.moveTo(x, ya);
-    ctx.lineTo(Math.max(px + 10, Math.min(px + pw - 10, x)), py + ph/2 < ya ? py + ph : py);
-    ctx.stroke();
+  // 3) 标签排布：先试完整标签，挤不下就退化成只画序号
+  ctx.font = "11px -apple-system,sans-serif";
+  var placed = layoutNotes(vis, true) || layoutNotes(vis, false);
+  if(!placed) placed = vis.map(function(o){
+    return {idx:o.idx, nt:o.nt, x:X(o.nt.at), pw:19,
+            px:Math.max(PL, Math.min(PL+PW-19, X(o.nt.at)-9))};
+  });
+
+  // 4) 逐个画：引线 → 标签
+  placed.forEach(function(o){
+    var nt = o.nt, b = bars[nt.at], colr = nt.good ? "#2fb37d" : "#f0b90b";
+    var dim = noteFocus >= 0 && noteFocus !== o.idx;      // 有焦点时其余标注淡出
+    // 引线起点：K 线下方（该根有买入徽标就从徽标下方起）
+    var ya = Y(b[3]);
+    for(j = 0; j < trades.length; j++){
+      if(trades[j].i === nt.at && trades[j].t === "B") ya = Math.max(ya, Math.min(Y(b[3]) + 12, T2 - 8) + 8);
+    }
+    ya = Math.min(ya, T2 - 1);
+    var cx = o.px + 10;                                  // 序号圆心
+    ctx.globalAlpha = dim ? 0.35 : 1;
+    ctx.strokeStyle = nt.good ? "rgba(47,179,125,.6)" : "rgba(240,185,11,.6)";
+    ctx.lineWidth = 1; ctx.setLineDash([2,2]);
+    ctx.beginPath(); ctx.moveTo(o.x, ya);
+    ctx.lineTo(o.x, T2 - 4); ctx.lineTo(cx, ly + 1);
+    ctx.stroke(); ctx.setLineDash([]);
     // 标签底
-    ctx.fillStyle = "rgba(18,22,28,.94)";
-    rr(px, py, pw, ph, ph/2); ctx.fill();
-    ctx.strokeStyle = colr; ctx.lineWidth = noteFocus === idx ? 2 : 1; ctx.stroke();
+    ctx.fillStyle = "rgba(18,22,28,.96)";
+    rr(o.px, ly, o.pw, ph, ph/2); ctx.fill();
+    ctx.strokeStyle = colr; ctx.lineWidth = noteFocus === o.idx ? 2 : 1; ctx.stroke();
     // 序号圆
     ctx.fillStyle = colr;
-    ctx.beginPath(); ctx.arc(px + 10, py + ph/2, 7.5, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.arc(cx, ly + ph/2, 7.5, 0, Math.PI*2); ctx.fill();
     ctx.fillStyle = "#0f1115"; ctx.font = "bold 10px -apple-system,sans-serif";
     ctx.textAlign = "center"; ctx.textBaseline = "middle";
-    ctx.fillText(String(nt.no), px + 10, py + ph/2 + 0.5);
+    ctx.fillText(String(nt.no), cx, ly + ph/2 + 0.5);
     // 短标签
-    ctx.fillStyle = "#e8ebf0"; ctx.font = "11px -apple-system,sans-serif"; ctx.textAlign = "left";
-    ctx.fillText(nt.tag, px + 21, py + ph/2 + 0.5);
-
-    placed.push({x0:px, y0:py, x1:px+pw, y1:py+ph});
-    noteRects.push({x0:px, y0:py, x1:px+pw, y1:py+ph, idx:idx});
+    if(o.pw > 19){
+      ctx.fillStyle = "#e8ebf0"; ctx.font = "11px -apple-system,sans-serif"; ctx.textAlign = "left";
+      ctx.fillText(nt.tag, o.px + 21, ly + ph/2 + 0.5);
+    }
+    ctx.globalAlpha = 1;
+    noteRects.push({x0:o.px, y0:ly, x1:o.px+o.pw, y1:ly+ph, idx:o.idx});
   });
   ctx.font = "11px -apple-system,sans-serif"; ctx.textAlign = "left";
 }
