@@ -112,6 +112,20 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
 .ad .ad-d{font-size:12px;line-height:17px;color:#4d5156;margin-top:3px}
 
 .b-again{background:#3b4252}
+
+/* ---------- 加载提示 ----------
+   换一只 / 再来一局 要先拉一个关卡分片，线上首次可能要几秒。
+   结算状态下操作栏是隐藏的，光改 hint 看不见，所以单独给一个浮层。 */
+.load{display:none;position:absolute;left:50%;top:46%;transform:translate(-50%,-50%);
+  z-index:8;align-items:center;gap:9px;padding:11px 16px;border-radius:10px;
+  background:rgba(22,26,33,.94);border:1px solid var(--line);
+  font-size:13px;color:var(--text);white-space:nowrap}
+.load.on{display:flex}
+.load i{flex:none;width:15px;height:15px;border-radius:50%;
+  border:2px solid #39424f;border-top-color:var(--ma10);animation:spin .7s linear infinite}
+.load.err{cursor:pointer;border-color:#5a3a3a}
+.load.err i{display:none}
+@keyframes spin{to{transform:rotate(360deg)}}
 .foot{margin-top:10px;font-size:11px;color:var(--muted);text-align:center}
 
 /* ---------- 复盘建议 ---------- */
@@ -221,6 +235,8 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
     <div class="btns"><button class="b-again" id="bAgain">再来一局</button></div>
     <div class="foot">历史数据模拟训练，不构成投资建议</div>
   </div>
+
+  <div class="load" id="load"><i></i><span id="loadTxt">加载中 ...</span></div>
 </div>
 
 <div class="ess" id="ess">
@@ -348,14 +364,29 @@ function calcBOLL(n){
 }
 
 /* ---------- 一局 ---------- */
+/* 加载态：按钮和浮层一起给反馈，避免点了「再来一局」像没反应 */
+var loading = false;
+
+function setLoad(on, err){
+  var el = $("load");
+  // 失败时浮层要留着并可点，on 只控制普通加载态
+  el.className = err ? "load on err" : (on ? "load on" : "load");
+  $("loadTxt").textContent = err ? "关卡加载失败 · 点此重试" : "加载中 ...";
+  $("bAgain").textContent = on && !err ? "加载中 ..." : "再来一局";
+  $("bAgain").disabled = on;
+  $("bSkip").disabled = on;
+}
+
 function newGame(){
+  if(loading) return;                  // 加载中忽略重复点击
+  loading = true; setLoad(true);
   if(KD.chunks){                       // 分片模式：随机挑一片，异步加载
     var ci = Math.floor(Math.random()*KD.chunks.length), ch = KD.chunks[ci];
     $("hint").textContent = "加载中 ...";
     $("bBuy").disabled = $("bSell").disabled = $("bNext").disabled = true;
     loadChunk(ch.f, function(list){
       $("bNext").disabled = false;
-      if(!list){ $("hint").textContent = "关卡加载失败，请重试"; return; }
+      if(!list){ loading = false; setLoad(false, true); return; }
       var li = Math.floor(Math.random()*list.length);
       startLevel(KD.meta[ch.o + li], list[li]);
     });
@@ -371,6 +402,8 @@ function startLevel(meta, b){
   acted = false;
   offset = 0; hover = -1;
   notes = []; noteFocus = -1;
+  loading = false; setLoad(false);
+  $("hint").textContent = "全仓 · 按当日收盘价成交 · 每天只能操作一次";
   I = {ma5:maCalc(5), ma10:maCalc(10), ma20:maCalc(20),
        rsi:calcRSI(14), kdj:calcKDJ(), macd:calcMACD(), boll:calcBOLL(20)};
   $("acts").style.display = "block";
@@ -382,7 +415,7 @@ function price(){ return bars[PRE + step - 1][1]; }
 function equity(){ return cash + shares * price(); }
 
 function trade(type){
-  if(done || acted) return;
+  if(done || acted || loading) return;
   var p = price();
   if(type === "buy" && cash > 0){
     shares = cash / p; cash = 0;
@@ -396,14 +429,14 @@ function trade(type){
 }
 
 function next(){
-  if(done) return;
+  if(done || loading) return;
   if(step >= limit){ settle(); return; }
   step++; offset = 0; hover = -1; acted = false;
   draw();
 }
 
 function extend(){
-  if(done || step < limit || limit >= MAXTRAIN) return;
+  if(done || loading || step < limit || limit >= MAXTRAIN) return;
   limit = Math.min(MAXTRAIN, limit + SEG);
   draw();
 }
@@ -948,6 +981,9 @@ $("bNext").onclick = next;
 $("bMore").onclick = extend;
 $("bSkip").onclick = newGame;
 $("bAgain").onclick = newGame;
+$("load").onclick = function(){
+  if(this.className.indexOf("err") >= 0) newGame();   // 加载失败后点浮层重试
+};
 $("bGrab").onclick = function(){
   // 收起后只剩把手和收益率；面板回到文档流，图表让出高度，K线/量/指标全部可见
   var min = $("res").className.indexOf("min") >= 0;
