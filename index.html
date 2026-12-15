@@ -136,26 +136,33 @@ button.press{transform:scale(.92);filter:brightness(1.5)}
 .b-skip:active{background:var(--line)}
 
 .result{display:none}
-/* 结算面板是浮层：盖在图表之上，不挤压下方布局 */
+/* 结算面板 = iOS 风格 Sheet：始终是浮层，位置只用 transform 驱动（三档：收起/半屏/全屏）。
+   拖动过程中图表不重排、不重绘，所以跟手不掉帧；也不会再出现「把手浮在图上
+   把标注切成两半」的情况 —— 半屏档的顶边会落在结论轨下方。 */
 .result.on{display:block;position:absolute;left:0;right:0;bottom:0;z-index:6;
-  max-height:70%;overflow-y:auto;-webkit-overflow-scrolling:touch;
+  max-height:72%;overflow-y:auto;-webkit-overflow-scrolling:touch;
   background:var(--panel);border-top:1px solid var(--line);
-  border-radius:14px 14px 0 0;box-shadow:0 -10px 30px rgba(0,0,0,.55);
-  padding:4px 16px 16px}
-/* 把手：点击收起面板看图 / 展开看建议；也支持上滑展开、下滑收起。
-   sticky 吸顶：面板展开后可滚动，把手必须始终留在视口里，否则滚到某条建议后
-   就再也点不到收起/展开，也没法滑。 */
-.grab{display:block;width:100%;height:26px;border:0;background:var(--panel);
+  border-radius:16px 16px 0 0;box-shadow:0 -12px 34px rgba(0,0,0,.6);
+  padding:0 16px 16px;will-change:transform}
+/* 松手回弹用 iOS 那条曲线（Vaul 等库同款），拖动时不能有 transition */
+.result.on.anim{transition:transform .46s cubic-bezier(.32,.72,0,1)}
+/* 把手：Sheet 的抓手。sticky 吸顶 —— 面板内可滚动，把手必须一直在，
+   否则滚到某条建议后既点不到收起也拖不动。 */
+.grab{display:block;width:100%;height:30px;border:0;background:var(--panel);
   cursor:pointer;padding:0;position:sticky;top:0;z-index:2;font-family:inherit;touch-action:none}
-.grab:before{content:"";position:absolute;left:50%;top:10px;width:38px;height:4px;
-  margin-left:-19px;border-radius:2px;background:#39424f}
-.grab span{position:absolute;right:0;top:7px;font-size:11px;color:var(--muted)}
-/* 收起：回到文档流，图表自动让出高度 —— K线/成交量/指标副图全部完整可见 */
-.result.on.min{position:relative;z-index:auto;max-height:none;overflow:visible;
-  box-shadow:none;border-radius:0;padding:2px 16px 10px}
-.result.min > *:not(.grab):not(.big){display:none}
-.result.min .grab span:after{content:"展开建议"}
-.grab span:after{content:"收起看图"}
+.grab:before{content:"";position:absolute;left:50%;top:9px;width:36px;height:5px;
+  margin-left:-18px;border-radius:3px;background:#4a5464}
+.grab span{position:absolute;right:0;top:8px;font-size:11px;color:var(--muted)}
+/* 内容滚到把手下面时渐隐，而不是硬生生被切掉 */
+.grab:after{content:"";position:absolute;left:-16px;right:-16px;top:100%;height:12px;
+  background:linear-gradient(var(--panel),rgba(22,26,33,0));pointer-events:none}
+/* 收起档：只露把手 + 收益率，其余被 translateY 推到屏幕外（.app 裁掉），
+   图表在结算时就已给这一档留出高度，所以收起后 K线/量/指标全部完整可见 */
+.peekpad{display:none;flex:none}
+.peekpad.on{display:block}
+/* 背景压暗：随展开程度变化，展开越多越暗 —— 一眼看出「图在面板后面」 */
+.dim{position:absolute;inset:0;z-index:5;background:#000;opacity:0;pointer-events:none}
+.dim.anim{transition:opacity .46s cubic-bezier(.32,.72,0,1)}
 .result .big{display:flex;align-items:baseline;gap:10px;margin-bottom:10px}
 .result .big .v{font-size:30px;font-weight:500;font-variant-numeric:tabular-nums}
 .result .big .g{font-size:13px;color:var(--muted)}
@@ -207,7 +214,10 @@ button.press{transform:scale(.92);filter:brightness(1.5)}
   font-size:11px;color:var(--muted);margin-bottom:6px}
 .coach-h b{color:var(--text);font-weight:500;font-size:12px}
 .coach-h .mv{font-size:11px;color:var(--muted)}
-.coach-h button{height:22px;padding:0 9px;border-radius:11px;border:1px solid var(--line);
+/* 结论文字很长时会把「书摘」按钮挤到右边裁掉：文字可换行，按钮不许压缩 */
+.coach-h > span{flex:1;min-width:0}
+.coach-h button{flex:none;white-space:nowrap;height:22px;padding:0 9px;border-radius:11px;
+  border:1px solid var(--line);margin-left:8px;
   background:transparent;color:var(--muted);font-size:11px;font-family:inherit;cursor:pointer}
 .ci{background:var(--bg);border-radius:8px;padding:9px 10px;margin-bottom:6px;cursor:pointer}
 .ci.hl{box-shadow:inset 0 0 0 1px var(--ma5)}
@@ -284,8 +294,11 @@ button.press{transform:scale(.92);filter:brightness(1.5)}
     </div>
   </div>
 
+  <div class="peekpad" id="peekPad"></div>
+  <div class="dim" id="dim"></div>
+
   <div class="result" id="res">
-    <button class="grab" id="bGrab"><span></span></button>
+    <button class="grab" id="bGrab"><span id="grabTxt"></span></button>
     <div class="big">
       <div class="v" id="rRet">+0.00%</div>
       <div class="g" id="rGrade"></div>
@@ -492,6 +505,10 @@ function startLevel(meta, b){
        rsi:calcRSI(14), kdj:calcKDJ(), macd:calcMACD(), boll:calcBOLL(20)};
   $("acts").style.display = "block";
   $("res").className = "result";
+  $("res").style.transform = "";
+  $("peekPad").className = "peekpad";
+  $("dim").className = "dim"; $("dim").style.opacity = "0";
+  SH.pos = 0; SH.detent = 2; SH.last = 2; SH.active = false; SH.pending = null; SH.swiped = false;
   draw();
 }
 
@@ -540,7 +557,11 @@ function settle(){
   $("acts").style.display = "none";   // 收起操作栏，图表拿回全部高度
   $("res").className = "result on";   // 结算面板以浮层盖在图表之上
   fillResult();        // 先填结算内容，布局稳定后再画图
+  sheetMeasure();      // 量出把手高度，图表给「收起档」留出位置
+  $("peekPad").className = "peekpad on";
   draw();
+  sheetMeasure();      // 再按图上结论轨的位置定半屏档
+  sheetGo(1, false);   // 默认半屏：K 线和复盘建议同时看得见
 }
 
 function fillResult(){
@@ -1108,7 +1129,7 @@ function focusNote(idx){
   var card = cardOf(idx), res = $("res");
   zoomTo(notes[idx].at);          // 放大到这根 K 线附近
   // 面板展开时会盖住图，放大就白做了 —— 一律先收起，让 K 线完整露出来
-  if(res.className.indexOf("min") < 0) res.className = "result on min";
+  if(SH.detent !== 0) sheetGo(0, true);
   draw();
   hlCard(card);                   // 卡片高亮留着，再展开时配合 scrollToCard 定位
 }
@@ -1165,48 +1186,141 @@ $("bAgain").onclick = newGame;
 $("load").onclick = function(){
   if(this.className.indexOf("err") >= 0) newGame();   // 加载失败后点浮层重试
 };
-/* 把手：点击切换；也支持上滑展开、下滑收起 */
-function togglePanel(toMin){
+/* ---------- 结算面板：iOS 风格 Sheet ----------
+   三档：0 收起（只露把手+收益率，图表完整可见）/ 1 半屏（K 线主图和结论轨都看得见，
+   建议露出半截）/ 2 全屏（完整复盘）。
+   手感照搬 iOS：跟手拖动、越界橡皮筋、松手按「速度投影」选档、弹簧曲线回弹。
+   面板位置只靠 transform，图表全程不重排不重绘，所以拖动不掉帧。 */
+var SH = { pos:0, stops:[0,0,0], detent:2, last:2, peek:0, travel:0,
+           active:false, moved:false, y0:0, p0:0, sy:[], pending:null, swiped:false };
+
+/* 量出各档位置。peek = 把手 + 收益率那一行；半屏档的顶边落在结论轨下方，
+   这样面板展开时不会把图上的标注切成两半。 */
+function sheetMeasure(){
+  var res = $("res"), g = $("bGrab"), big = res.querySelector(".big"), app = res.parentNode;
+  var pt = parseFloat(getComputedStyle(res).paddingTop) || 0;
+  var mb = big ? (parseFloat(getComputedStyle(big).marginBottom) || 0) : 0;
+  SH.peek = Math.round(pt + g.offsetHeight + (big ? big.offsetHeight : 0) + mb);
+  var full = res.offsetHeight, appH = app.clientHeight;
+  SH.travel = Math.max(0, full - SH.peek);              // 收起档要下推的距离
+  var cr = cv.getBoundingClientRect(), ar = app.getBoundingClientRect();
+  var edge = (cr.top - ar.top) + (laneOn ? V1 + 8 : V2 + 8);
+  var half = Math.round(Math.max(SH.peek + 80, Math.min(appH - edge, appH * 0.62)));
+  SH.stops = [SH.travel, Math.max(0, Math.min(SH.travel, full - half)), 0];
+  $("peekPad").style.height = SH.peek + "px";
+}
+
+function sheetSet(y){
+  SH.pos = y;
+  $("res").style.transform = "translate3d(0," + y.toFixed(1) + "px,0)";
+  var open = SH.travel ? Math.max(0, Math.min(1, 1 - y / SH.travel)) : 0;
+  $("dim").style.opacity = (open * open * 0.5).toFixed(3);   // 展开越多，背景越暗
+}
+
+function sheetGo(d, anim){
+  d = Math.max(0, Math.min(2, d));
   var res = $("res");
-  var min = res.className.indexOf("min") >= 0;
-  var want = toMin === undefined ? !min : toMin;
-  if(want === min) return;
-  res.className = want ? "result on min" : "result on";
-  draw();
-  // 刚在图上点过标注：展开时把对应建议滚进视野，标注和文字能对上
-  if(!want && noteFocus >= 0){
+  SH.detent = d; if(d > 0) SH.last = d;
+  res.className = "result on" + (d === 0 ? " min" : "") + (anim ? " anim" : "");
+  $("dim").className = "dim" + (anim ? " anim" : "");
+  if(d === 0) res.scrollTop = 0;                     // 收起时回到顶部，保证露出收益率
+  sheetSet(SH.stops[d]);
+  $("grabTxt").textContent = d === 0 ? "展开建议" : (d === 1 ? "全屏看建议" : "收起看图");
+  if(d === 2 && noteFocus >= 0){                    // 刚点过标注：滚到对应建议
     var card = cardOf(noteFocus);
     if(card) setTimeout(function(){ scrollToCard(card); }, 60);
   }
 }
 
-/* 把手滑动手势：上滑 = 展开看建议，下滑 = 收起看图。
-   滑动已生效时吃掉紧随其后的那一次 click，避免「滑完又切换回去」。
-   标志必须在 pointerup 之后的下一个宏任务清掉：浏览器会在 touchend 后立刻派发 click，
-   置零太早会被 click 看到，太晚（不置零）会吞掉下一次真正的点击。 */
-var grabSwiped = false;
-$("bGrab").onclick = function(){
-  if(grabSwiped){ grabSwiped = false; return; }
-  togglePanel();
-};
+/* 橡皮筋：越界越难拉，和 iOS 的阻尼一致 */
+function rubber(x, dim){ return dim * (1 - 1 / (x * 0.55 / dim + 1)); }
+
+function sheetStart(y){
+  SH.active = true; SH.moved = false; SH.y0 = y; SH.p0 = SH.pos;
+  SH.sy = [{t:Date.now(), y:y}];
+  $("res").classList.remove("anim");                 // 拖动期间不能有 transition
+  $("dim").classList.remove("anim");
+}
+function sheetMove(y){
+  if(!SH.active) return;
+  var raw = SH.p0 + (y - SH.y0), out = raw;
+  if(raw < 0) out = -rubber(-raw, 120);                       // 往上拉过头
+  else if(raw > SH.travel) out = SH.travel + rubber(raw - SH.travel, 120);   // 往下拉过头
+  if(Math.abs(y - SH.y0) > 5) SH.moved = true;
+  SH.sy.push({t:Date.now(), y:y}); if(SH.sy.length > 14) SH.sy.shift();
+  sheetSet(out);
+}
+function sheetEnd(){
+  if(!SH.active) return;
+  SH.active = false;
+  if(!SH.moved) return;                                       // 没拖动 → 当点击处理
+  var s = SH.sy, now = Date.now(), a = s[0], b = s[s.length - 1];
+  for(var i = s.length - 1; i >= 0; i--) if(now - s[i].t <= 100) a = s[i];
+  var v = (now - b.t > 100) ? 0 : (b.t > a.t ? (b.y - a.y) / (b.t - a.t) : 0);  // px/ms，向下为正
+  var proj = SH.pos + v * 450, best = 0, bd = Infinity;       // 按 iOS 减速投影预估落点
+  for(var k = 0; k < 3; k++){
+    var d = Math.abs(SH.stops[k] - proj);
+    if(d < bd){ bd = d; best = k; }
+  }
+  if(Math.abs(v) > 0.3 && best === SH.detent){                // 快速轻扫：至少走一档
+    best = Math.max(0, Math.min(2, SH.detent + (v > 0 ? -1 : 1)));
+  }
+  SH.swiped = true;                                           // 吃掉紧随其后的 click
+  setTimeout(function(){ SH.swiped = false; }, 200);          // 现代浏览器 touchend 后立刻派发 click
+  sheetGo(best, true);
+}
+
 (function(){
-  var g = $("bGrab"), y0 = null;
+  var res = $("res"), g = $("bGrab");
+  function onGrab(t){ return t === g || g.contains(t); }
+
+  res.addEventListener("touchstart", function(e){
+    if(e.touches.length !== 1) return;
+    var y = e.touches[0].clientY;
+    SH.pending = { y:y, decided:false };
+    if(onGrab(e.target)){ SH.pending.decided = true; sheetStart(y); }   // 把手：直接拖
+  }, {passive:true});
+
+  res.addEventListener("touchmove", function(e){
+    var p = SH.pending;
+    if(!p || e.touches.length !== 1) return;
+    var y = e.touches[0].clientY;
+    if(!p.decided){
+      var dy = y - p.y;
+      if(Math.abs(dy) < 6) return;                            // 方向还不明确
+      p.decided = true;
+      // 收起档：怎么拖都动面板；展开档：只有内容在顶部、往下拉时才接管，否则交给原生滚动
+      if(!(SH.detent === 0 || (res.scrollTop <= 0 && dy > 0))){ SH.pending = null; return; }
+      sheetStart(p.y);
+    }
+    if(SH.active){ sheetMove(y); if(e.cancelable) e.preventDefault(); }
+  }, {passive:false});
+
+  res.addEventListener("touchend", function(){ SH.pending = null; sheetEnd(); });
+  res.addEventListener("touchcancel", function(){
+    SH.pending = null;
+    if(SH.active){ SH.active = false; sheetGo(SH.detent, true); }
+  });
+
+  /* 鼠标（桌面）拖把手 */
   g.addEventListener("pointerdown", function(e){
-    y0 = e.clientY; grabSwiped = false;
+    if(e.pointerType !== "mouse" || e.button !== 0) return;
     try { g.setPointerCapture(e.pointerId); } catch(err){}
+    sheetStart(e.clientY);
   });
-  g.addEventListener("pointermove", function(e){
-    if(y0 === null || grabSwiped) return;
-    var dy = e.clientY - y0;
-    if(Math.abs(dy) < 24) return;                 // 阈值：太小的抖动不算滑动
-    grabSwiped = true;
-    togglePanel(dy > 0);                         // 往下滑 → 收起；往上滑 → 展开
-  });
+  g.addEventListener("pointermove", function(e){ if(e.pointerType === "mouse") sheetMove(e.clientY); });
   ["pointerup","pointercancel"].forEach(function(t){
-    g.addEventListener(t, function(){
-      y0 = null;
-      setTimeout(function(){ grabSwiped = false; }, 0);
-    });
+    g.addEventListener(t, function(e){ if(e.pointerType === "mouse") sheetEnd(); });
+  });
+
+  /* 点击：拖动后的那一次 click 作废；收起档点面板任意处展开 */
+  res.addEventListener("click", function(e){
+    if(SH.swiped){ SH.swiped = false; e.preventDefault(); e.stopPropagation(); return; }
+    if(SH.detent === 0 && !(e.target.closest && e.target.closest("a,button"))) sheetGo(SH.last, true);
+  }, true);
+  g.addEventListener("click", function(){
+    if(SH.swiped) return;                                     // 已被捕获阶段吃掉
+    sheetGo(SH.detent === 2 ? 0 : SH.detent + 1);            // 收起 → 半屏 → 全屏 → 收起
   });
 })();
 
@@ -1246,7 +1360,10 @@ document.addEventListener("keydown", function(e){
   else if(e.key === "ArrowLeft"){ offset = Math.min(maxOffset(), offset+3); draw(); }
   else if(e.key === "ArrowRight"){ offset = Math.max(0, offset-3); draw(); }
 });
-window.addEventListener("resize", draw);
+window.addEventListener("resize", function(){
+  draw();
+  if(done){ sheetMeasure(); sheetGo(SH.detent, false); }   // 屏幕尺寸变了，档位要重新量
+});
 
 newGame();
 })();
