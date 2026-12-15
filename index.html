@@ -51,6 +51,29 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
   font-family:inherit;color:#fff;cursor:pointer;transition:opacity .15s,transform .08s}
 .btns button:active{transform:scale(.97)}
 .btns button:disabled{opacity:.28;cursor:default}
+/* ---------- 点击反馈 ----------
+   移动端 :active 经常不触发，所以用 JS 加 .press / 水波纹 / .flash 兜底。
+   目标：点一下一定能看出「点上了」。 */
+.btns button,.b-skip,.chips button,.coach-h button,.ess-h button{
+  position:relative;overflow:hidden}
+button.press{transform:scale(.92);filter:brightness(1.5)}
+.btns button.flash{animation:flash .34s ease-out}
+@keyframes flash{0%{filter:brightness(1.8)}100%{filter:brightness(1)}}
+.b-skip.flash{animation:flash2 .34s ease-out}
+@keyframes flash2{0%{background:#2b3444;color:var(--text)}100%{background:transparent}}
+.rp{position:absolute;border-radius:50%;background:rgba(255,255,255,.5);
+  transform:translate(-50%,-50%) scale(0);pointer-events:none;
+  animation:rp .46s ease-out forwards}
+.b-skip .rp,.chips button .rp,.coach-h button .rp,.ess-h button .rp{
+  background:rgba(255,255,255,.24)}
+@keyframes rp{to{transform:translate(-50%,-50%) scale(1);opacity:0}}
+/* 已操作：保持高亮 + 白描边，和「没点」彻底区分开 */
+.btns button.acted{box-shadow:inset 0 0 0 2px rgba(255,255,255,.85)}
+.btns button.acted:disabled{opacity:.95}
+/* 下一步：天数跳一下，确认推进生效 */
+.day b{display:inline-block}
+.day b.pulse{animation:pulse .42s ease-out}
+@keyframes pulse{0%{color:var(--ma5);transform:scale(1.35)}100%{color:var(--text);transform:scale(1)}}
 .b-buy{background:var(--up)} .b-sell{background:var(--down)}
 .b-buy,.b-sell{flex:.72;font-size:16px;font-weight:500;letter-spacing:1px}
 .b-next{background:#3b4252;flex:1.3}
@@ -403,6 +426,7 @@ function startLevel(meta, b){
   offset = 0; hover = -1;
   notes = []; noteFocus = -1;
   loading = false; setLoad(false);
+  markActed(null);
   $("hint").textContent = "全仓 · 按当日收盘价成交 · 每天只能操作一次";
   I = {ma5:maCalc(5), ma10:maCalc(10), ma20:maCalc(20),
        rsi:calcRSI(14), kdj:calcKDJ(), macd:calcMACD(), boll:calcBOLL(20)};
@@ -425,6 +449,7 @@ function trade(type){
     trades.push({i:PRE+step-1, t:"S", p:p});
   } else return;
   acted = true;          // 当天已操作，推进到下一天后才能再动
+  markActed(type);       // 按钮保持「已买入 ✓ / 已卖出 ✓」高亮
   draw();
 }
 
@@ -432,6 +457,9 @@ function next(){
   if(done || loading) return;
   if(step >= limit){ settle(); return; }
   step++; offset = 0; hover = -1; acted = false;
+  markActed(null);       // 新的一天：买卖按钮复位
+  var d = $("day");      // 天数跳一下，确认这一步真的推进了
+  d.classList.remove("pulse"); void d.offsetWidth; d.classList.add("pulse");
   draw();
 }
 
@@ -895,6 +923,62 @@ function header(){
 }
 
 /* ---------- 交互 ---------- */
+/* 点击反馈：按下 → 立刻缩放变亮 + 从触点扩散水波纹；松手 → 补一个短闪烁。
+   按下态至少保留 120ms，快速轻点也看得见；移动端再震一下。 */
+function ripple(el, x, y){
+  var r = el.getBoundingClientRect(), d = Math.max(r.width, r.height) * 2.2;
+  var s = document.createElement("span");
+  s.className = "rp";
+  s.style.width = s.style.height = d + "px";
+  s.style.left = (x - r.left) + "px";
+  s.style.top = (y - r.top) + "px";
+  el.appendChild(s);
+  setTimeout(function(){ if(s.parentNode) s.parentNode.removeChild(s); }, 500);
+}
+
+function bindPress(el){
+  if(!el) return;
+  var downAt = 0;
+  el.addEventListener("pointerdown", function(e){
+    if(el.disabled) return;
+    downAt = Date.now();
+    el.classList.add("press");
+    ripple(el, e.clientX, e.clientY);
+    if(e.isTrusted && navigator.vibrate) { try { navigator.vibrate(12); } catch(err){} }
+  });
+  ["pointerup","pointerleave","pointercancel"].forEach(function(t){
+    el.addEventListener(t, function(){
+      var wait = Math.max(0, 120 - (Date.now() - downAt));
+      setTimeout(function(){ el.classList.remove("press"); }, wait);
+    });
+  });
+  el.addEventListener("click", function(){
+    if(el.disabled) return;
+    el.classList.remove("flash"); void el.offsetWidth; el.classList.add("flash");
+  });
+}
+
+/* 键盘快捷键也走一遍同样的反馈，否则按了没手感 */
+function flashBtn(el){
+  if(!el || el.disabled) return;
+  var r = el.getBoundingClientRect();
+  ripple(el, r.left + r.width/2, r.top + r.height/2);
+  el.classList.remove("flash"); void el.offsetWidth; el.classList.add("flash");
+}
+
+/* 买入/卖出点完保持「已买入 ✓」高亮，和没点彻底区分；推进到下一天再复位 */
+function markActed(type){
+  var b = $("bBuy"), s = $("bSell");
+  b.className = "b-buy" + (type === "buy" ? " acted" : "");
+  s.className = "b-sell" + (type === "sell" ? " acted" : "");
+  b.textContent = type === "buy" ? "已买入 ✓" : "买入";
+  s.textContent = type === "sell" ? "已卖出 ✓" : "卖出";
+}
+
+["bBuy","bSell","bNext","bMore","bAgain","bSkip","bEssence","bEssClose"].forEach(function(id){
+  bindPress($(id));
+});
+
 var drag = null;
 function idxAt(x){ return Math.floor((x - PL)/bw) + first; }
 function maxOffset(){ return Math.max(0, shownCount() - viewCount()); }
@@ -973,6 +1057,7 @@ INDS.forEach(function(d){
     draw();
   };
   $("chips").appendChild(b);
+  bindPress(b);
 });
 
 $("bBuy").onclick = function(){ trade("buy"); };
@@ -1007,10 +1092,10 @@ $("ess").addEventListener("click", function(e){
   if(e.target === $("ess")) $("ess").className = "ess";
 });
 document.addEventListener("keydown", function(e){
-  if(e.key === " "){ e.preventDefault(); next(); }
-  else if(e.key === "b" || e.key === "B") trade("buy");
-  else if(e.key === "s" || e.key === "S") trade("sell");
-  else if(e.key === "n" || e.key === "N") newGame();
+  if(e.key === " "){ e.preventDefault(); flashBtn($("bNext")); next(); }
+  else if(e.key === "b" || e.key === "B"){ flashBtn($("bBuy")); trade("buy"); }
+  else if(e.key === "s" || e.key === "S"){ flashBtn($("bSell")); trade("sell"); }
+  else if(e.key === "n" || e.key === "N"){ flashBtn($("bSkip")); newGame(); }
   else if(e.key === "ArrowLeft"){ offset = Math.min(maxOffset(), offset+3); draw(); }
   else if(e.key === "ArrowRight"){ offset = Math.max(0, offset-3); draw(); }
 });
