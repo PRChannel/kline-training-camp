@@ -77,6 +77,41 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
 .up{color:var(--up)} .down{color:var(--down)}
 .b-again{background:#3b4252}
 .foot{margin-top:10px;font-size:11px;color:var(--muted);text-align:center}
+
+/* ---------- 复盘建议 ---------- */
+.coach{margin-bottom:12px}
+#coachBody{max-height:236px;overflow-y:auto;-webkit-overflow-scrolling:touch}
+.coach-h{display:flex;justify-content:space-between;align-items:center;
+  font-size:11px;color:var(--muted);margin-bottom:6px}
+.coach-h b{color:var(--text);font-weight:500;font-size:12px}
+.coach-h .mv{font-size:11px;color:var(--muted)}
+.coach-h button{height:22px;padding:0 9px;border-radius:11px;border:1px solid var(--line);
+  background:transparent;color:var(--muted);font-size:11px;font-family:inherit;cursor:pointer}
+.ci{background:var(--bg);border-radius:8px;padding:9px 10px;margin-bottom:6px}
+.ci-t{font-size:13px;color:var(--text);font-weight:500;line-height:1.45}
+.ci-t i{font-style:normal;color:var(--ma5);font-size:11px;font-weight:400;margin-right:6px}
+.ci-d{font-size:12px;color:var(--text);opacity:.86;margin-top:5px;line-height:1.55}
+.ci-r,.ci-n{font-size:11px;color:var(--muted);margin-top:5px;line-height:1.55}
+.ci-r b,.ci-n b{color:var(--ma10);font-weight:400;margin-right:4px}
+.ci-n b{color:var(--down)}
+
+/* ---------- 书摘面板 ---------- */
+.ess{display:none;position:fixed;inset:0;background:rgba(8,10,13,.86);z-index:9;
+  padding:18px 16px;overflow:auto}
+.ess.on{display:block}
+.ess-in{max-width:448px;margin:0 auto}
+.ess-h{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+.ess-h b{font-size:15px;font-weight:500}
+.ess-h button{height:28px;padding:0 12px;border-radius:14px;border:1px solid var(--line);
+  background:var(--panel);color:var(--text);font-size:12px;font-family:inherit;cursor:pointer}
+.ess-b{margin-bottom:16px}
+.ess-b h4{font-size:13px;font-weight:500;margin-bottom:6px}
+.ess-b h4 i{font-style:normal;font-weight:400;color:var(--muted);font-size:11px;margin-left:6px}
+.ess-b li{list-style:none;font-size:12px;color:var(--muted);line-height:1.65;
+  padding-left:12px;position:relative;margin-bottom:4px}
+.ess-b li:before{content:"";position:absolute;left:2px;top:8px;width:3px;height:3px;
+  border-radius:50%;background:var(--ma5)}
+.ess-b ul{margin:0;padding:0}
 </style>
 </head>
 <body>
@@ -124,13 +159,28 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
         <div class="cell"><div class="k">跑赢基准</div><div class="v" id="rExcess">—</div></div>
         <div class="cell"><div class="k">交易次数</div><div class="v" id="rTrades">—</div></div>
       </div>
+      <div class="coach" id="coach">
+        <div class="coach-h">
+          <span><b>复盘建议</b> <span class="mv" id="rVerdict"></span></span>
+          <button id="bEssence">书摘</button>
+        </div>
+        <div id="coachBody"></div>
+      </div>
       <div class="btns"><button class="b-again" id="bAgain">再来一局</button></div>
       <div class="foot">历史数据模拟训练，不构成投资建议</div>
     </div>
   </div>
 </div>
 
+<div class="ess" id="ess">
+  <div class="ess-in">
+    <div class="ess-h"><b>经典书摘</b><button id="bEssClose">关闭</button></div>
+    <div id="essBody"></div>
+  </div>
+</div>
+
 <script src="data.js"></script>
+<script src="coach.js"></script>
 <script>
 (function(){
 "use strict";
@@ -310,7 +360,7 @@ function settle(){
   if(shares > 0){
     var p = bars[PRE+step-1][1];
     cash = shares * p; shares = 0;
-    trades.push({i:PRE+step-1, t:"S", p:p});
+    trades.push({i:PRE+step-1, t:"S", p:p, f:1});   // f=1：结算被动平仓，不是玩家决策
   }
   done = true; offset = 0; hover = -1;
   $("play").style.display = "none";
@@ -333,6 +383,43 @@ function fillResult(){
   $("rBench").textContent = fmt(bench)+"%"; $("rBench").className = "v "+cls(bench);
   $("rExcess").textContent = fmt(ex)+"%"; $("rExcess").className = "v "+cls(ex);
   $("rTrades").textContent = trades.length;
+  fillCoach();
+}
+
+/* ---------- 复盘建议 ---------- */
+function esc(s){
+  return String(s).replace(/[&<>"]/g, function(c){
+    return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];
+  });
+}
+
+function fillCoach(){
+  var body = $("coachBody"), vd = $("rVerdict");
+  if(!window.Coach){ $("coach").style.display = "none"; return; }
+  var r = window.Coach.analyze({bars:bars, pre:PRE, step:step, trades:trades});
+  if(!r){ $("coach").style.display = "none"; return; }
+  $("coach").style.display = "block";
+  vd.textContent = "· " + r.market.verdict;
+  body.innerHTML = r.items.map(function(it){
+    return '<div class="ci">' +
+      '<div class="ci-t"><i>' + esc(it.bookName) + '</i>' + esc(it.title) + '</div>' +
+      '<div class="ci-d">' + esc(it.diag) + '</div>' +
+      '<div class="ci-r"><b>原则</b> ' + esc(it.rule) + '</div>' +
+      '<div class="ci-n"><b>下次</b> ' + esc(it.next) + '</div>' +
+      '</div>';
+  }).join("");
+}
+
+/* 书摘面板 */
+function fillEssence(){
+  var E = window.Coach && window.Coach.ESSENCE, B = window.Coach && window.Coach.BOOKS;
+  if(!E) return;
+  $("essBody").innerHTML = E.map(function(bk){
+    return '<div class="ess-b"><h4>' + esc(B[bk.key].name) +
+           '<i>' + esc(B[bk.key].who) + '</i></h4><ul>' +
+           bk.rules.map(function(x){ return "<li>" + esc(x) + "</li>"; }).join("") +
+           '</ul></div>';
+  }).join("");
 }
 
 /* ---------- 渲染 ---------- */
@@ -624,6 +711,11 @@ $("bNext").onclick = next;
 $("bMore").onclick = extend;
 $("bSkip").onclick = newGame;
 $("bAgain").onclick = newGame;
+$("bEssence").onclick = function(){ fillEssence(); $("ess").className = "ess on"; };
+$("bEssClose").onclick = function(){ $("ess").className = "ess"; };
+$("ess").addEventListener("click", function(e){
+  if(e.target === $("ess")) $("ess").className = "ess";
+});
 document.addEventListener("keydown", function(e){
   if(e.key === " "){ e.preventDefault(); next(); }
   else if(e.key === "b" || e.key === "B") trade("buy");
