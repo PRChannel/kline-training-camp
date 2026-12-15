@@ -15,7 +15,8 @@
 html,body{height:100%;background:var(--bg);color:var(--text);
   font:14px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC","Helvetica Neue",sans-serif;
   overscroll-behavior:none;user-select:none;-webkit-user-select:none}
-.app{max-width:480px;margin:0 auto;height:100%;display:flex;flex-direction:column}
+.app{max-width:480px;margin:0 auto;height:100%;display:flex;flex-direction:column;
+  position:relative;overflow:hidden}
 
 .top{padding:12px 16px 10px;background:var(--panel);border-bottom:1px solid var(--line)}
 .top .row{display:flex;justify-content:space-between;align-items:baseline}
@@ -64,7 +65,22 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
 .b-skip:active{background:var(--line)}
 
 .result{display:none}
-.result.on{display:block}
+/* 结算面板是浮层：盖在图表之上，不挤压下方布局 */
+.result.on{display:block;position:absolute;left:0;right:0;bottom:0;z-index:6;
+  max-height:70%;overflow-y:auto;-webkit-overflow-scrolling:touch;
+  background:var(--panel);border-top:1px solid var(--line);
+  border-radius:14px 14px 0 0;box-shadow:0 -10px 30px rgba(0,0,0,.55);
+  padding:4px 16px 16px}
+/* 把手：点击收起面板看图 / 展开看建议 */
+.grab{display:block;width:100%;height:22px;border:0;background:transparent;
+  cursor:pointer;padding:0;position:relative;font-family:inherit}
+.grab:before{content:"";position:absolute;left:50%;top:8px;width:38px;height:4px;
+  margin-left:-19px;border-radius:2px;background:#39424f}
+.grab span{position:absolute;right:0;top:5px;font-size:11px;color:var(--muted)}
+.result.min{max-height:none;overflow:visible}
+.result.min > *:not(.grab):not(.big){display:none}
+.result.min .grab span:after{content:"展开建议"}
+.grab span:after{content:"收起看图"}
 .result .big{display:flex;align-items:baseline;gap:10px;margin-bottom:10px}
 .result .big .v{font-size:30px;font-weight:500;font-variant-numeric:tabular-nums}
 .result .big .g{font-size:13px;color:var(--muted)}
@@ -80,7 +96,8 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
 
 /* ---------- 复盘建议 ---------- */
 .coach{margin-bottom:12px}
-#coachBody{max-height:236px;overflow-y:auto;-webkit-overflow-scrolling:touch}
+.coach.off{display:none}
+#coachBody{-webkit-overflow-scrolling:touch}
 .coach-h{display:flex;justify-content:space-between;align-items:center;
   font-size:11px;color:var(--muted);margin-bottom:6px}
 .coach-h b{color:var(--text);font-weight:500;font-size:12px}
@@ -137,7 +154,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
     <div class="chips" id="chips"></div>
   </div>
 
-  <div class="acts">
+  <div class="acts" id="acts">
     <div id="play">
       <div class="btns" id="btns">
         <button class="b-buy" id="bBuy">买入</button>
@@ -150,27 +167,29 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
         <button class="b-skip" id="bSkip">换一只</button>
       </div>
     </div>
-    <div class="result" id="res">
-      <div class="big">
-        <div class="v" id="rRet">+0.00%</div>
-        <div class="g" id="rGrade"></div>
-      </div>
-      <div class="stock" id="rStock"></div>
-      <div class="grid">
-        <div class="cell"><div class="k">持股不动</div><div class="v" id="rBench">—</div></div>
-        <div class="cell"><div class="k">跑赢基准</div><div class="v" id="rExcess">—</div></div>
-        <div class="cell"><div class="k">交易次数</div><div class="v" id="rTrades">—</div></div>
-      </div>
-      <div class="coach" id="coach">
-        <div class="coach-h">
-          <span><b>复盘建议</b> <span class="mv" id="rVerdict"></span></span>
-          <button id="bEssence">书摘</button>
-        </div>
-        <div id="coachBody"></div>
-      </div>
-      <div class="btns"><button class="b-again" id="bAgain">再来一局</button></div>
-      <div class="foot">历史数据模拟训练，不构成投资建议</div>
+  </div>
+
+  <div class="result" id="res">
+    <button class="grab" id="bGrab"><span></span></button>
+    <div class="big">
+      <div class="v" id="rRet">+0.00%</div>
+      <div class="g" id="rGrade"></div>
     </div>
+    <div class="stock" id="rStock"></div>
+    <div class="grid">
+      <div class="cell"><div class="k">持股不动</div><div class="v" id="rBench">—</div></div>
+      <div class="cell"><div class="k">跑赢基准</div><div class="v" id="rExcess">—</div></div>
+      <div class="cell"><div class="k">交易次数</div><div class="v" id="rTrades">—</div></div>
+    </div>
+    <div class="coach" id="coach">
+      <div class="coach-h">
+        <span><b>复盘建议</b> <span class="mv" id="rVerdict"></span></span>
+        <button id="bEssence">书摘</button>
+      </div>
+      <div id="coachBody"></div>
+    </div>
+    <div class="btns"><button class="b-again" id="bAgain">再来一局</button></div>
+    <div class="foot">历史数据模拟训练，不构成投资建议</div>
   </div>
 </div>
 
@@ -323,7 +342,7 @@ function startLevel(meta, b){
   offset = 0; hover = -1;
   I = {ma5:maCalc(5), ma10:maCalc(10), ma20:maCalc(20),
        rsi:calcRSI(14), kdj:calcKDJ(), macd:calcMACD(), boll:calcBOLL(20)};
-  $("play").style.display = "block";
+  $("acts").style.display = "block";
   $("res").className = "result";
   draw();
 }
@@ -365,8 +384,8 @@ function settle(){
     trades.push({i:PRE+step-1, t:"S", p:p, f:1});   // f=1：结算被动平仓，不是玩家决策
   }
   done = true; offset = 0; hover = -1;
-  $("play").style.display = "none";
-  $("res").className = "result on";
+  $("acts").style.display = "none";   // 收起操作栏，图表拿回全部高度
+  $("res").className = "result on";   // 结算面板以浮层盖在图表之上
   fillResult();        // 先填结算内容，布局稳定后再画图
   draw();
 }
@@ -397,10 +416,11 @@ function esc(s){
 
 function fillCoach(){
   var body = $("coachBody"), vd = $("rVerdict");
-  if(!window.Coach){ $("coach").style.display = "none"; return; }
+  // 用 class 而非内联 display，否则 .result.min 的隐藏规则压不住内联样式
+  if(!window.Coach){ $("coach").className = "coach off"; return; }
   var r = window.Coach.analyze({bars:bars, pre:PRE, step:step, trades:trades, code:lv.c});
-  if(!r){ $("coach").style.display = "none"; return; }
-  $("coach").style.display = "block";
+  if(!r){ $("coach").className = "coach off"; return; }
+  $("coach").className = "coach";
   vd.textContent = "· " + r.market.verdict;
   body.innerHTML = r.items.map(function(it){
     return '<div class="ci">' +
@@ -713,6 +733,12 @@ $("bNext").onclick = next;
 $("bMore").onclick = extend;
 $("bSkip").onclick = newGame;
 $("bAgain").onclick = newGame;
+$("bGrab").onclick = function(){
+  // 收起后只剩把手和收益率，图表完全露出，可以拖动复盘
+  var min = $("res").className.indexOf("min") >= 0;
+  $("res").className = min ? "result on" : "result on min";
+  draw();
+};
 $("bEssence").onclick = function(){
   fillEssence();
   $("ess").className = "ess on";
