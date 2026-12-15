@@ -96,16 +96,20 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
 .cell .v{font-size:15px;font-variant-numeric:tabular-nums;margin-top:2px}
 .up{color:var(--up)} .down{color:var(--down)}
 /* ---------- 广告位：结算面板内嵌 ----------
-   白色卡片 + 极简排版：系统全是深色，白卡天然跳出来，一眼认出是广告。
+   Google 广告风格：白底、1px 浅灰描边、「广告」小方框标签、
+   蓝色标题 + 灰色描述，没有任何按钮和色块。
    结算面板本身是浮层，广告不占图表高度，收起面板时随面板一起隐藏。 */
-.ad{display:block;margin:0 0 12px;padding:12px 14px;border-radius:10px;
-  background:#fff;color:#14181d;text-decoration:none;cursor:pointer}
-.ad:active{background:#eef1f4}
-.ad .ad-t{display:flex;justify-content:space-between;align-items:center;
-  font-size:11px;color:#9aa1ab}
-.ad .ad-n{font-size:14px;font-weight:500;color:#14181d;margin-top:6px}
-.ad .ad-d{font-size:11px;color:#5b6470;margin-top:3px;line-height:1.5}
-.ad .ad-c{display:inline-block;margin-top:8px;font-size:12px;color:#00837e}
+.ad{display:block;margin:0 0 12px;padding:12px 14px;border-radius:8px;
+  background:#fff;border:1px solid #dadce0;color:#202124;
+  text-decoration:none;cursor:pointer}
+.ad:active{background:#f8f9fa}
+.ad .ad-t{display:flex;align-items:center;gap:6px;font-size:12px;line-height:16px}
+.ad .ad-tag{flex:none;padding:0 4px;border:1px solid #dadce0;border-radius:3px;
+  font-size:11px;line-height:14px;color:#202124}
+.ad .ad-site{color:#202124}
+.ad .ad-url{color:#4d5156}
+.ad .ad-n{font-size:15px;line-height:20px;color:#1a0dab;margin-top:6px}
+.ad .ad-d{font-size:12px;line-height:17px;color:#4d5156;margin-top:3px}
 
 .b-again{background:#3b4252}
 .foot{margin-top:10px;font-size:11px;color:var(--muted);text-align:center}
@@ -210,10 +214,9 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
       <div id="coachBody"></div>
     </div>
     <a class="ad" id="adSlot" href="https://www.epr.ink/?=kxian" target="_blank" rel="noopener noreferrer">
-      <div class="ad-t"><span>广告</span><span>epr.ink</span></div>
-      <div class="ad-n">暗传播 · 企业新闻稿发布平台</div>
-      <div class="ad-d">5 万+ 媒体资源 · 自主选媒体或人工协助 · 审核发布到链接反馈</div>
-      <div class="ad-c">了解详情 →</div>
+      <div class="ad-t"><span class="ad-tag">广告</span><span class="ad-site">暗传播</span><span class="ad-url">epr.ink</span></div>
+      <div class="ad-n">企业新闻稿发布平台</div>
+      <div class="ad-d">5 万+ 媒体资源 · 自主选媒体或人工协助 · 发布到链接反馈</div>
     </a>
     <div class="btns"><button class="b-again" id="bAgain">再来一局</button></div>
     <div class="foot">历史数据模拟训练，不构成投资建议</div>
