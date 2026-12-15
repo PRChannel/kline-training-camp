@@ -95,6 +95,20 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
 .cell .k{font-size:11px;color:var(--muted)}
 .cell .v{font-size:15px;font-variant-numeric:tabular-nums;margin-top:2px}
 .up{color:var(--up)} .down{color:var(--down)}
+/* ---------- 广告位：结算面板内嵌 ----------
+   放在复盘建议和「再来一局」之间。结算面板本身是浮层，
+   所以广告不占图表高度，收起面板时随面板一起隐藏。 */
+.ad{display:block;margin:0 0 12px;padding:9px 10px;border-radius:8px;
+  border:1px solid var(--line);border-left:2px solid var(--ma10);
+  background:var(--bg);color:inherit;text-decoration:none;cursor:pointer}
+.ad:active{background:#12161c}
+.ad .ad-t{display:flex;justify-content:space-between;font-size:11px;
+  color:var(--muted);margin-bottom:3px}
+.ad .ad-n{font-size:13px;font-weight:500;color:var(--text)}
+.ad .ad-d{font-size:11px;color:var(--muted);margin-top:2px;line-height:1.5}
+.ad .ad-c{display:inline-block;margin-top:6px;padding:2px 9px;border-radius:10px;
+  border:1px solid var(--line);background:var(--panel);color:var(--ma10);font-size:11px}
+
 .b-again{background:#3b4252}
 .foot{margin-top:10px;font-size:11px;color:var(--muted);text-align:center}
 
@@ -197,6 +211,12 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
       </div>
       <div id="coachBody"></div>
     </div>
+    <a class="ad" id="adSlot" href="https://www.epr.ink/" target="_blank" rel="noopener noreferrer">
+      <div class="ad-t"><span>广告 · 暗传播 PR Channel</span><span>epr.ink</span></div>
+      <div class="ad-n">暗传播 · 新闻稿发布平台</div>
+      <div class="ad-d">5 万+ 媒体资源 · 自主选媒体或人工协助 · 审核发布到链接反馈</div>
+      <div class="ad-c">了解详情 →</div>
+    </a>
     <div class="btns"><button class="b-again" id="bAgain">再来一局</button></div>
     <div class="foot">历史数据模拟训练，不构成投资建议</div>
   </div>
