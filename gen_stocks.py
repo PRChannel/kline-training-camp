@@ -11,8 +11,11 @@ K线训练营 · 自选股票数据分片生成器
   - 按列存（开/收/高/低/量各一个数组），gzip 压缩率比按行存高
 
 输出：
-  stocks/s0.js ...   每片 100 只：window.KS_LOAD("s0", [[code,name,[ci],[o],[c],[h],[l],[v]], ...])
-  stocks/index.js    window.KS_INDEX = {cal:["2022-05-20",...], s:[[code,name,shard,n,first,last], ...]}
+  stocks/{code}.js   每只一个文件：window.KS_LOAD("sh600519",[code,name,[ci],[o],[c],[h],[l],[v]])
+  stocks/index.js    window.KS_INDEX = {cal:["2022-05-20",...], s:[[code,name,n,first,last], ...]}
+
+为什么每只一个文件：按 100 只一片打包时单片 gzip 后约 700KB，
+在国内访问 GitHub Pages 的线路上要十几秒；拆成每只一个文件后只有 ~7KB，一秒内到。
 
 用法:
     .venv/bin/python gen_stocks.py
@@ -24,7 +27,6 @@ import shutil
 
 CACHE = "cache_sina"
 OUT = "stocks"
-PER = 100            # 每个分片的股票数
 MIN_BARS = 90        # 60 根预热 + 至少 30 根训练
 MIN_PRICE = 0.01     # 剔除非正价格
 
@@ -64,32 +66,29 @@ def main():
         shutil.rmtree(OUT)
     os.makedirs(OUT)
 
-    index, total = [], 0
-    for si in range(0, len(stocks), PER):
-        name = f"s{si // PER}.js"
-        payload = []
-        for code, nm, bars in stocks[si:si + PER]:
-            ci = [cal_idx[r[0]] for r in bars]
-            payload.append([
-                code, nm, ci,
-                [round(r[1] * 100) for r in bars],
-                [round(r[2] * 100) for r in bars],
-                [round(r[3] * 100) for r in bars],
-                [round(r[4] * 100) for r in bars],
-                [r[5] for r in bars],
-            ])
-            index.append([code, nm, si // PER, len(bars), ci[0], ci[-1]])
+    index = []
+    for code, nm, bars in stocks:
+        ci = [cal_idx[r[0]] for r in bars]
+        payload = [
+            code, nm, ci,
+            [round(r[1] * 100) for r in bars],
+            [round(r[2] * 100) for r in bars],
+            [round(r[3] * 100) for r in bars],
+            [round(r[4] * 100) for r in bars],
+            [r[5] for r in bars],
+        ]
         body = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
-        with open(os.path.join(OUT, name), "w", encoding="utf-8") as f:
-            f.write(f'window.KS_LOAD("{si // PER}",{body});\n')
-        total += len(body)
+        with open(os.path.join(OUT, code + ".js"), "w", encoding="utf-8") as f:
+            f.write(f'window.KS_LOAD({json.dumps(code)},{body});\n')
+        index.append([code, nm, len(bars), ci[0], ci[-1]])
 
     with open(os.path.join(OUT, "index.js"), "w", encoding="utf-8") as f:
         f.write("window.KS_INDEX=" + json.dumps(
             {"cal": cal, "s": index}, ensure_ascii=False, separators=(",", ":")) + ";\n")
 
-    size = sum(os.path.getsize(os.path.join(OUT, f)) for f in os.listdir(OUT))
-    print(f"分片 {len(os.listdir(OUT)) - 1} 个 · 总大小 {size / 1048576:.1f} MB "
+    files = os.listdir(OUT)
+    size = sum(os.path.getsize(os.path.join(OUT, f)) for f in files)
+    print(f"文件 {len(files)} 个 · 总大小 {size / 1048576:.1f} MB "
           f"· 索引 {os.path.getsize(os.path.join(OUT, 'index.js')) / 1024:.0f} KB")
 
 

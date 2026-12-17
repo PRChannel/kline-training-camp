@@ -1436,10 +1436,10 @@ $("ess").addEventListener("click", function(e){
   if(e.target === $("ess")) $("ess").className = "ess";
 });
 /* ---------- 自选股票：搜索 → 选区间 → 生成关卡 ----------
-   数据在 stocks/ 分片里（每片 100 只，约 2-3MB），按需加载；
+   数据在 stocks/ 里，每只股票一个文件（gzip 后约 7KB，选中即加载）；
    stocks/index.js 存交易日历和 5490 只股票的检索索引，打开面板时才拉。 */
 var ksCache = {}, ksPending = {};
-window.KS_LOAD = function(id, data){ ksCache[id] = data; };
+window.KS_LOAD = function(code, data){ ksCache[code] = data; };
 
 function loadKs(file, key, cb){
   if(key === "index"){ if(window.KS_INDEX){ cb(window.KS_INDEX); return; } }
@@ -1488,9 +1488,9 @@ function pickSearch(){
   }
   if(!out.length){ list.innerHTML = '<div class="pick-msg">没找到「'+esc(q)+'」，换个代码或名称试试</div>'; return; }
   list.innerHTML = out.map(function(i){
-    var s = idx.s[i];
+    var s = idx.s[i];                              // [code, name, 交易日数, 首日下标, 末日下标]
     return '<div class="pick-it" data-i="'+i+'"><b>'+esc(s[1])+'</b><span>'+
-           esc(s[0].toUpperCase())+' · '+s[3]+' 天</span></div>';
+           esc(s[0].toUpperCase())+' · '+s[2]+' 天</span></div>';
   }).join("");
 }
 
@@ -1501,12 +1501,9 @@ function pickChoose(i, el){
     function(x){ x.className = "pick-it"; });
   el.className = "pick-it on";
   el.innerHTML = '<b>'+esc(s[1])+'</b><span>加载行情 ...</span>';
-  loadKs("s"+s[2]+".js", s[2], function(data){
-    if(!data){ el.innerHTML = '<b>'+esc(s[1])+'</b><span>加载失败，点此重试</span>'; return; }
-    var st = null;
-    for(var k = 0; k < data.length; k++) if(data[k][0] === s[0]){ st = data[k]; break; }
-    if(!st){ el.innerHTML = '<b>'+esc(s[1])+'</b><span>数据缺失</span>'; return; }
-    // 分片里是按列存的整数（价格为「分」），这里还原成 [开,收,高,低,量]
+  loadKs(s[0] + ".js", s[0], function(st){
+    if(!st){ el.innerHTML = '<b>'+esc(s[1])+'</b><span>加载失败，点此重试</span>'; return; }
+    // 文件里是按列存的整数（价格为「分」），这里还原成 [开,收,高,低,量]
     var cal = window.KS_INDEX.cal, ci = st[2], n = ci.length;
     var dates = new Array(n), bars = new Array(n);
     for(var j = 0; j < n; j++){
@@ -1514,7 +1511,7 @@ function pickChoose(i, el){
       bars[j] = [st[3][j]/100, st[4][j]/100, st[5][j]/100, st[6][j]/100, st[7][j]];
     }
     pickSel = {code: st[0], name: st[1], dates: dates, bars: bars};
-    el.innerHTML = '<b>'+esc(s[1])+'</b><span>'+esc(s[0].toUpperCase())+' · '+s[3]+' 天</span>';
+    el.innerHTML = '<b>'+esc(s[1])+'</b><span>'+esc(s[0].toUpperCase())+' · '+s[2]+' 天</span>';
     pickShowSet();
   });
 }
