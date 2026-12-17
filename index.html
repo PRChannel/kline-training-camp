@@ -55,7 +55,12 @@ s.parentNode.insertBefore(hm, s);
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 html,body{height:100%;background:var(--bg);color:var(--text);
   font:14px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC","Helvetica Neue",sans-serif;
-  overscroll-behavior:none;user-select:none;-webkit-user-select:none}
+  overscroll-behavior:none;user-select:none;-webkit-user-select:none;
+  /* 禁止缩放：iOS 从 10 起忽略 viewport 的 user-scalable=no，只能靠 touch-action。
+     pan-x pan-y = 只允许平移，双指捏合和双击放大都被关掉；
+     画布和把手各自是 touch-action:none，交集仍是 none，拖动不受影响。 */
+  touch-action:pan-x pan-y;
+  -webkit-text-size-adjust:100%;text-size-adjust:100%}
 .app{max-width:480px;margin:0 auto;height:100%;display:flex;flex-direction:column;
   position:relative;overflow:hidden}
 
@@ -1020,6 +1025,18 @@ function header(){
       ? "今日已操作 · 点「下一步」继续"
       : "全仓 · 按当日收盘价成交 · 每天只能操作一次";
 }
+
+/* ---------- 禁止缩放 ----------
+   CSS 的 touch-action:pan-x pan-y 已经关掉双指捏合和双击放大（iOS 13+ 与安卓都生效）。
+   这里再兜三处：iOS 专有的 gesture 事件、桌面端 ctrl+滚轮（触控板捏合）、双击。
+   刻意不拦「300ms 内第二次 touchend」—— 那会把快速连点「下一步」的第二次点击吞掉。 */
+["gesturestart","gesturechange","gestureend"].forEach(function(t){
+  document.addEventListener(t, function(e){ e.preventDefault(); }, {passive:false});
+});
+document.addEventListener("dblclick", function(e){ e.preventDefault(); }, {passive:false});
+document.addEventListener("wheel", function(e){
+  if(e.ctrlKey) e.preventDefault();
+}, {passive:false});
 
 /* ---------- 交互 ---------- */
 /* 点击反馈：按下 → 立刻缩放变亮 + 从触点扩散水波纹；松手 → 补一个短闪烁。
