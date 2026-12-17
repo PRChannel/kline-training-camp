@@ -168,9 +168,10 @@ function isUpthrust(bars, k, relV){
 }
 
 /* ---------- 主分析 ----------
- * ctx: {bars, pre, step, trades:[{i,t,p,f}], code}
+ * ctx: {bars, pre, step, trades:[{i,t,p,n,f}], code}
  *   bars  完整关卡（150 根），只用前 pre+step 根
- *   trades  玩家操作，i 是 bar 下标，t 是 "B"/"S"，f=1 表示结算时被动平仓
+ *   trades  玩家操作，i 是 bar 下标，t 是 "B"/"S"，n 是成交股数，
+ *           f=1 表示结算时被动平仓。旧数据没有 n 时按「全仓进出」处理。
  *   code  股票代码（如 sh600528），用于判断涨跌停幅度；缺省按主板 10%
  */
 function analyze(ctx){
@@ -243,27 +244,59 @@ function analyze(ctx){
     if(uhv) climax.push({i:i, relV:relV[i], up:dir[i] > 0, cpos:cpos[i]});
   }
 
-  /* 玩家操作 → 持仓区间 */
-  var segs = [], cur = null;
+  /* 玩家操作 → 持仓区间。
+     支持分批建仓 / 减仓：n 是本次成交股数（旧数据没有 n，按满仓进出处理）。
+     一段 = 仓位从空变成有仓，到仓位回到空为止；中间可以有加仓（adds）和减仓（trims）。
+     加仓 / 减仓都记下当时的持仓均价，用来判断是「摊平亏损」还是「顺势加码」。 */
+  var segs = [], cur = null, pos = 0, nBuy = 0, nSell = 0;
   for(i = 0; i < trades.length; i++){
     var t = trades[i];
-    if(t.t === "B"){ cur = {bi:t.i, bp:t.p}; }
-    else if(t.t === "S" && cur){ cur.si = t.i; cur.sp = t.p; cur.forced = !!t.f; segs.push(cur); cur = null; }
+    var q = (t.n === undefined || t.n === null || !(t.n > 0)) ? null : t.n;
+    if(t.t === "B"){
+      nBuy++;
+      if(pos <= 1e-9) cur = {bi:t.i, cost:0, sh:0, out:0, outSh:0, adds:[], trims:[],
+                             forced:false, closed:false, si:t.i};
+      if(!cur) continue;
+      var bq = q === null ? 1 : q;
+      var avgB = cur.sh > 0 ? cur.cost / cur.sh : null;
+      cur.cost += bq * t.p; cur.sh += bq; pos += bq;
+      if(avgB !== null){
+        cur.adds.push({i:t.i, p:t.p, n:bq, avg:avgB, dd:(t.p/avgB - 1)*100,
+                       dB:t.i - PRE + 1, relV:relV[t.i]});
+      }
+    } else if(t.t === "S"){
+      if(!t.f) nSell++;
+      if(!cur || pos <= 1e-9) continue;
+      var sq = q === null ? pos : Math.min(q, pos);
+      var avgNow = cur.sh > 0 ? cur.cost / cur.sh : t.p;
+      cur.out += sq * t.p; cur.outSh += sq; pos -= sq;
+      cur.si = t.i; cur.forced = !!t.f;
+      if(pos > 1e-9){
+        cur.trims.push({i:t.i, p:t.p, n:sq, avg:avgNow, dd:(t.p/avgNow - 1)*100,
+                        dB:t.i - PRE + 1, left:pos});
+      } else {
+        cur.closed = true; segs.push(cur); cur = null; pos = 0;
+      }
+    }
   }
-  if(cur){ cur.si = s1; cur.sp = endP; cur.forced = true; segs.push(cur); }
+  if(cur){ cur.si = s1; cur.forced = true; segs.push(cur); cur = null; }   // 结算时还拿着 → 被动平仓
 
-  var nBuy = 0, nSell = 0, heldDays = 0;
-  trades.forEach(function(x){ if(x.t === "B") nBuy++; else if(!x.f) nSell++; });
+  var heldDays = 0;
   segs.forEach(function(s){
+    var left = Math.max(0, s.sh - s.outSh);            // 到结算还没卖掉的股数
+    var exitVal = s.out + left * endP;                 // 已卖出的钱 + 剩下按结算价估值
+    s.left = left;
+    s.bp = s.sh > 0 ? s.cost / s.sh : bars[s.bi][1];   // 买入均价
+    s.sp = (s.outSh + left) > 0 ? exitVal / (s.outSh + left) : endP;   // 卖出均价
     s.dB = s.bi - PRE + 1; s.dS = s.si - PRE + 1;
     s.days = Math.max(1, s.dS - Math.max(s.dB, 1) + 1);   // 持有天数不超过已走过的天数
-    s.ret = (s.sp/s.bp - 1)*100;
+    s.ret = s.cost > 0 ? (exitVal / s.cost - 1) * 100 : 0;  // 这一段的总盈亏比例
     s.relV = relV[s.bi];
     s.posPct = hi > lo ? (s.bp - lo)/(hi - lo) : 0.5;
     s.preTrend = (s.bp/startP - 1)*100;          // 买入前这段已经涨跌了多少
     var mn = Infinity; s.ddDay = s.bi;
-    for(var q = s.bi; q <= s.si; q++){
-      if(bars[q][3] < mn){ mn = bars[q][3]; s.ddDay = q; }
+    for(var q2 = s.bi; q2 <= s.si; q2++){
+      if(bars[q2][3] < mn){ mn = bars[q2][3]; s.ddDay = q2; }
     }
     s.maxDD = (mn/s.bp - 1)*100;                 // 持有期最大浮亏
     s.afterRet = (s.si < s1) ? (endP/s.sp - 1)*100 : null;  // 卖出后还涨了多少
@@ -272,7 +305,7 @@ function analyze(ctx){
     s.atr = at[s.bi];
     s.atrStop = s.atr > 0 ? (2*s.atr/s.bp)*100 : null;      // 海龟 2 倍 ATR 止损幅度
     s.brokeMa20 = false; s.brokeMa20Day = -1; s.brokeMa20Idx = -1;
-    for(q = s.bi + 1; q <= s.si; q++){
+    for(var q = s.bi + 1; q <= s.si; q++){
       if(bars[q][1] < ma20[q] && bars[q-1][1] >= ma20[q-1]){
         s.brokeMa20 = true; s.brokeMa20Day = q - PRE + 1; s.brokeMa20Idx = q;
       }
@@ -283,7 +316,8 @@ function analyze(ctx){
     s.sellLimitDn = limitDn.indexOf(s.si) >= 0 && !s.forced;
     heldDays += s.days;
   });
-  var realTrades = nBuy + nSell;
+  var realTrades = nBuy + nSell;                 // 操作次数（含分批）
+  var roundTrips = segs.length * 2;              // 完整进出算两次，分批不重复计数
   heldDays = Math.min(step, heldDays);
   var flatDays = Math.max(0, step - heldDays);
 
@@ -420,13 +454,54 @@ function analyze(ctx){
         "跌停板封死时，真实交易里你很可能卖不掉——只能挂单排队。游戏里能成交，但实盘不行。",
         "这就是为什么要提前设止损：等跌到封板再想跑，往往已经跑不掉了。", {at:s.si, tag:"跌停卖", side:"down"});
     }
+
+    /* ---- 仓位管理：分批加仓 / 减仓 ---- */
+    if(s.adds.length){
+      /* 浮亏时加仓 = 向下摊平，两本书都明令禁止 */
+      var worst = null;
+      s.adds.forEach(function(a){ if(a.dd <= -2 && (!worst || a.dd < worst.dd)) worst = a; });
+      if(worst && s.ret < 0){
+        add(89, "onil", "在浮亏时加仓摊平成本",
+          "第 " + worst.dB + " 天加仓时，你的持仓均价是 " + worst.avg.toFixed(2) +
+          "，加仓价 " + worst.p.toFixed(2) + " 比均价低 " + Math.abs(worst.dd).toFixed(1) +
+          "%。这一段最终 " + sgn(s.ret) + "%。",
+          "欧奈尔：绝不向下摊平亏损。利弗莫尔也说过同样的话——亏损的头寸再加码，是把一个小错误变成一场灾难。",
+          "补仓只补在浮盈的头寸上。浮亏时该做的是减仓或止损，不是摊低成本。", {at:worst.i, tag:"摊平亏损", side:"down"});
+      }
+      /* 浮盈时加仓 = 顺势加码 */
+      var best = null;
+      s.adds.forEach(function(a){ if(a.dd >= 2 && (!best || a.dd > best.dd)) best = a; });
+      if(best && s.ret > 0){
+        add(72, "liv", "顺势加仓，加在浮盈上",
+          "第 " + best.dB + " 天加仓时，持仓均价 " + best.avg.toFixed(2) + "，加仓价 " +
+          best.p.toFixed(2) + " 已在浮盈 " + best.dd.toFixed(1) + "%，这一段最终 " + sgn(s.ret) + "%。",
+          "利弗莫尔：只有市场证明你对了，才可以加码。浮盈加仓的代价是抬高成本，但方向已经被验证。",
+          "保持这个顺序——先小仓试错，确认后再加，错了只亏小仓。", {at:best.i, tag:"顺势加仓", side:"down", good:true});
+      }
+    }
+    if(s.trims.length){
+      var tr = s.trims[0], after = (endP/tr.p - 1)*100;
+      if(after <= -5){
+        add(74, "liv", "分批减仓躲过了一段下跌",
+          "第 " + tr.dB + " 天先减掉一部分仓位，之后价格又跌了 " + Math.abs(after).toFixed(1) + "%。",
+          "利弗莫尔：看不清的时候先减一半。分批离场让你在判断错的时候不至于满仓硬扛。",
+          "减仓不是看空，是把主动权拿回来。剩下的仓位用移动止损保护。", {at:tr.i, tag:"减仓避险", side:"up", good:true});
+      } else if(after >= 8){
+        add(76, "liv", "减仓减早了",
+          "第 " + tr.dB + " 天减掉一部分仓位，之后价格又涨了 " + after.toFixed(1) + "%。",
+          "利弗莫尔：赚大钱靠的是坐着不动。趋势没被破坏就减仓，等于把最肥的一段让给了别人。",
+          "减仓要有理由：跌破关键支撑、出现放量滞涨或上冲。单纯因为「已经赚了一点」就减，往往减在半山腰。",
+          {at:tr.i, tag:"减早了", side:"up"});
+      }
+    }
   });
 
-  /* 过度交易 */
-  if(realTrades >= Math.max(6, Math.round(step/4))){
+  /* 过度交易：按「完整进出」计数，分批建仓 / 减仓不算频繁 */
+  if(roundTrips >= Math.max(6, Math.round(step/4))){
     add(80, "liv", "操作太频繁",
-      step + " 天里你来回操作了 " + realTrades + " 次，平均每 " + (step/realTrades).toFixed(1) +
-      " 天就换一次手。",
+      step + " 天里你完成了 " + segs.length + " 轮进出" +
+      (realTrades > roundTrips ? "（含分批共 " + realTrades + " 次操作）" : "") +
+      "，平均每 " + (step/segs.length).toFixed(1) + " 天换一次手。",
       "利弗莫尔：交易不是每天都要做的事，它需要理由。每天都必须买进卖出的投机者，是在替别人打基础。",
       "只在出现明确信号时出手，其余时间拿着不动。");
   }
@@ -701,7 +776,9 @@ function analyze(ctx){
     market: {ret:segRet, volRatio:volRatio, hi:hi, lo:lo, verdict:verdict, an:an,
              align:endAlign, atr:at[s1], limitPct:lim,
              limitUp:limitUp.length, limitDn:limitDn.length},
-    stats:  {buys:nBuy, sells:nSell, realTrades:realTrades,
+    stats:  {buys:nBuy, sells:nSell, realTrades:realTrades, roundTrips:roundTrips,
+             adds:segs.reduce(function(a, s){ return a + s.adds.length; }, 0),
+             trims:segs.reduce(function(a, s){ return a + s.trims.length; }, 0),
              heldDays:heldDays, flatDays:flatDays, segs:segs},
     items:  items
   };

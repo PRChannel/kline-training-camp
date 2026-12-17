@@ -108,17 +108,17 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
 /* ---------- 点击反馈 ----------
    移动端 :active 经常不触发，所以用 JS 加 .press / 水波纹 / .flash 兜底。
    目标：点一下一定能看出「点上了」。 */
-.btns button,.b-skip,.chips button,.coach-h button,.ess-h button{
+.btns button,.b-skip,.chips button,.coach-h button,.ess-h button,.frac button{
   position:relative;overflow:hidden}
 button.press{transform:scale(.92);filter:brightness(1.5)}
 .btns button.flash{animation:flash .34s ease-out}
 @keyframes flash{0%{filter:brightness(1.8)}100%{filter:brightness(1)}}
-.b-skip.flash{animation:flash2 .34s ease-out}
+.b-skip.flash,.frac button.flash{animation:flash2 .34s ease-out}
 @keyframes flash2{0%{background:#2b3444;color:var(--text)}100%{background:transparent}}
 .rp{position:absolute;border-radius:50%;background:rgba(255,255,255,.5);
   transform:translate(-50%,-50%) scale(0);pointer-events:none;
   animation:rp .46s ease-out forwards}
-.b-skip .rp,.chips button .rp,.coach-h button .rp,.ess-h button .rp,.zbtn .rp{
+.b-skip .rp,.chips button .rp,.coach-h button .rp,.ess-h button .rp,.zbtn .rp,.frac button .rp{
   background:rgba(255,255,255,.24)}
 @keyframes rp{to{transform:translate(-50%,-50%) scale(1);opacity:0}}
 /* 已操作：保持高亮 + 白描边，和「没点」彻底区分开 */
@@ -136,6 +136,14 @@ button.press{transform:scale(.92);filter:brightness(1.5)}
 .btns.split button{font-size:14px}
 .under{margin-top:8px;display:flex;justify-content:center;align-items:center}
 .hint{font-size:11px;color:var(--muted)}
+/* ---------- 仓位档位 ----------
+   买入 = 当前现金 × 档位，卖出 = 当前持仓 × 档位。默认全仓，老玩法完全不变。 */
+.frac{display:flex;align-items:center;gap:6px;margin-bottom:8px}
+.frac .fl{flex:none;font-size:11px;color:var(--muted)}
+.frac button{flex:1;height:30px;border-radius:8px;border:1px solid var(--line);
+  background:transparent;color:var(--muted);font-size:13px;font-family:inherit;cursor:pointer;
+  transition:background .15s,color .15s,border-color .15s}
+.frac button.on{background:#2b3444;color:var(--text);border-color:#3d4a60}
 /* 常驻免责声明：游玩过程中也一直可见，不只结算时出现 */
 .disc{margin-top:3px;text-align:center;font-size:11px;color:#5a6270}
 /* 供爬虫和读屏器读取的页面说明（与 meta description 一致，不堆关键词） */
@@ -331,6 +339,13 @@ button.press{transform:scale(.92);filter:brightness(1.5)}
 
   <div class="acts" id="acts">
     <div id="play">
+      <div class="frac" id="frac">
+        <span class="fl">仓位</span>
+        <button data-f="0.25">1/4</button>
+        <button data-f="0.5">1/2</button>
+        <button data-f="0.75">3/4</button>
+        <button data-f="1" class="on">全仓</button>
+      </div>
       <div class="btns" id="btns">
         <button class="b-buy" id="bBuy">买入</button>
         <button class="b-sell" id="bSell">卖出</button>
@@ -570,7 +585,7 @@ function startLevel(meta, b, maxTrain){
   zoomReset();
   loading = false; setLoad(false);
   markActed(null);
-  $("hint").textContent = "全仓 · 按当日收盘价成交 · 每天只能操作一次";
+  $("hint").textContent = "仓位 "+fracLabel()+" · 按当日收盘价成交 · 每天只能操作一次";
   I = {ma5:maCalc(5), ma10:maCalc(10), ma20:maCalc(20),
        rsi:calcRSI(14), kdj:calcKDJ(), macd:calcMACD(), boll:calcBOLL(20)};
   $("acts").style.display = "block";
@@ -585,16 +600,42 @@ function startLevel(meta, b, maxTrain){
 function price(){ return bars[PRE + step - 1][1]; }
 function equity(){ return cash + shares * price(); }
 
+/* ---------- 仓位档位 ----------
+   买入用「当前现金 × 档位」，卖出用「当前持仓 × 档位」。
+   默认全仓（1），和原来的玩法完全一致；分批时每天仍然只能操作一次。 */
+var FRACS = [[0.25,"1/4"],[0.5,"1/2"],[0.75,"3/4"],[1,"全仓"]];
+var frac = 1, actedType = null;
+function fracLabel(){
+  for(var i = 0; i < FRACS.length; i++) if(FRACS[i][0] === frac) return FRACS[i][1];
+  return "全仓";
+}
+function fracBtn(f){ return $("frac").querySelector('button[data-f="' + f + '"]'); }
+function setFrac(f){
+  frac = f;
+  Array.prototype.forEach.call($("frac").querySelectorAll("button"), function(b){
+    b.className = parseFloat(b.getAttribute("data-f")) === f ? "on" : "";
+  });
+  markActed(actedType);          // 按钮上的档位文字跟着变，已操作的高亮保留
+  draw();
+}
+
 function trade(type){
   if(done || acted || loading) return;
-  var p = price();
-  if(type === "buy" && cash > 0){
-    shares = cash / p; cash = 0;
-    trades.push({i:PRE+step-1, t:"B", p:p});
-  } else if(type === "sell" && shares > 0){
-    cash = shares * p; shares = 0;
-    trades.push({i:PRE+step-1, t:"S", p:p});
-  } else return;
+  var p = price(), n;
+  if(type === "buy"){
+    if(cash < 1) return;
+    var spend = frac >= 1 ? cash : cash * frac;
+    n = spend / p;
+    shares += n; cash -= spend;
+    if(frac >= 1 || cash < 1) cash = 0;          // 全仓买完不留浮点残渣
+    trades.push({i:PRE+step-1, t:"B", p:p, n:n, fr:frac});
+  } else {
+    if(shares <= 0) return;
+    n = frac >= 1 ? shares : shares * frac;
+    cash += n * p; shares -= n;
+    if(frac >= 1 || shares < 1e-6) shares = 0;   // 全仓卖完不留浮点残渣
+    trades.push({i:PRE+step-1, t:"S", p:p, n:n, fr:frac});
+  }
   acted = true;          // 当天已操作，推进到下一天后才能再动
   markActed(type);       // 按钮保持「已买入 ✓ / 已卖出 ✓」高亮
   draw();
@@ -618,9 +659,9 @@ function extend(){
 
 function settle(){
   if(shares > 0){
-    var p = bars[PRE+step-1][1];
-    cash = shares * p; shares = 0;
-    trades.push({i:PRE+step-1, t:"S", p:p, f:1});   // f=1：结算被动平仓，不是玩家决策
+    var p = bars[PRE+step-1][1], n = shares;
+    cash += n * p; shares = 0;
+    trades.push({i:PRE+step-1, t:"S", p:p, n:n, f:1});   // f=1：结算被动平仓，不是玩家决策
   }
   done = true; offset = 0; hover = -1;
   zoomReset();
@@ -647,7 +688,10 @@ function fillResult(){
                           lv.e[Math.max(0, Math.ceil(step/SEG) - 1)]+" · 共 "+step+" 天";
   $("rBench").textContent = fmt(bench)+"%"; $("rBench").className = "v "+cls(bench);
   $("rExcess").textContent = fmt(ex)+"%"; $("rExcess").className = "v "+cls(ex);
-  $("rTrades").textContent = trades.length;
+  // 交易次数只算玩家自己的操作，结算被动平仓不算
+  var nb = 0, ns = 0;
+  trades.forEach(function(t){ if(t.t === "B") nb++; else if(!t.f) ns++; });
+  $("rTrades").textContent = nb + " 买 / " + ns + " 卖";
   fillCoach();
 }
 
@@ -795,14 +839,20 @@ function draw(){
     line(m[0], first, last, m[1], 1.2);
   });
 
-  // 买卖标记：B / S 字母徽标
+  // 买卖标记：B / S 字母徽标。全仓 = 实心，分批 = 空心描边，一眼分得开
   trades.forEach(function(t){
     if(t.i < first || t.i >= last) return;
     var x = X(t.i), buy = t.t === "B";
     var y = buy ? Math.min(Y(bars[t.i][3]) + 12, T2 - 9) : Math.max(Y(bars[t.i][2]) - 12, T1 - 4);
-    ctx.fillStyle = buy ? C.up : C.down;
-    ctx.beginPath(); ctx.arc(x, y, 7, 0, Math.PI*2); ctx.fill();
-    ctx.fillStyle = "#fff";
+    var col = buy ? C.up : C.down;
+    var full = t.fr === undefined || t.fr >= 0.999;
+    ctx.beginPath(); ctx.arc(x, y, 7, 0, Math.PI*2);
+    if(full){ ctx.fillStyle = col; ctx.fill(); ctx.fillStyle = "#fff"; }
+    else {
+      ctx.fillStyle = "#0f1115"; ctx.fill();
+      ctx.strokeStyle = col; ctx.lineWidth = 1.5; ctx.stroke();
+      ctx.fillStyle = col;
+    }
     ctx.font = "bold 10px -apple-system,sans-serif";
     ctx.textAlign = "center"; ctx.textBaseline = "middle";
     ctx.fillText(t.t, x, y + 0.5);
@@ -1064,9 +1114,12 @@ function header(){
   var r = $("ret"); r.textContent = fmt(ret)+"%"; r.className = "ret "+cls(ret);
   $("eq").textContent = money(eq);
   $("cash").textContent = money(cash);
-  $("pos").textContent = shares > 0 ? shares.toFixed(0)+" 股" : "空仓";
+  // 持仓同时给出仓位占比：分批之后「有多少钱在场上」比股数更有意义
+  $("pos").textContent = shares > 0
+    ? Math.round(shares * price() / eq * 100) + "% · " + shares.toFixed(0) + " 股"
+    : "空仓";
   $("prog").style.width = (step/limit*100)+"%";
-  $("bBuy").disabled = acted || cash <= 0;
+  $("bBuy").disabled = acted || cash < 1;
   $("bSell").disabled = acted || shares <= 0;
   // 走到段末：可以结算，也可以再坚持 30 天（最多到 90 天）
   var atEnd = step >= limit;
@@ -1078,7 +1131,7 @@ function header(){
     ? "已满 "+limit+" 天 · 可结算，也可再坚持 30 天"
     : acted
       ? "今日已操作 · 点「下一步」继续"
-      : "全仓 · 按当日收盘价成交 · 每天只能操作一次";
+      : "仓位 "+fracLabel()+" · 按当日收盘价成交 · 每天只能操作一次";
 }
 
 /* ---------- 禁止缩放 ----------
@@ -1139,16 +1192,23 @@ function flashBtn(el){
 
 /* 买入/卖出点完保持「已买入 ✓」高亮，和没点彻底区分；推进到下一天再复位 */
 function markActed(type){
-  var b = $("bBuy"), s = $("bSell");
+  var b = $("bBuy"), s = $("bSell"), lab = fracLabel();
+  actedType = type;
   b.className = "b-buy" + (type === "buy" ? " acted" : "");
   s.className = "b-sell" + (type === "sell" ? " acted" : "");
-  b.textContent = type === "buy" ? "已买入 ✓" : "买入";
-  s.textContent = type === "sell" ? "已卖出 ✓" : "卖出";
+  b.textContent = type === "buy" ? "已买入 ✓" : "买入 " + lab;
+  s.textContent = type === "sell" ? "已卖出 ✓" : "卖出 " + lab;
 }
 
 ["bBuy","bSell","bNext","bMore","bAgain","bSkip","bEssence","bEssClose","bZoom",
  "bPick","bPickClose","bPickGo"].forEach(function(id){
   bindPress($(id));
+});
+
+/* 仓位档位：点一下就切换，按钮文字同步变成「买入 1/2」这种 */
+Array.prototype.forEach.call($("frac").querySelectorAll("button"), function(b){
+  bindPress(b);
+  b.onclick = function(){ setFrac(parseFloat(b.getAttribute("data-f"))); };
 });
 
 var drag = null;
@@ -1582,10 +1642,17 @@ $("pickList").addEventListener("click", function(e){
 });
 
 document.addEventListener("keydown", function(e){
+  // 在搜索框里打字时不能触发快捷键，否则输个 b 就下单了
+  var tg = e.target;
+  if(tg && (tg.tagName === "INPUT" || tg.tagName === "TEXTAREA")) return;
   if(e.key === " "){ e.preventDefault(); flashBtn($("bNext")); next(); }
   else if(e.key === "b" || e.key === "B"){ flashBtn($("bBuy")); trade("buy"); }
   else if(e.key === "s" || e.key === "S"){ flashBtn($("bSell")); trade("sell"); }
   else if(e.key === "n" || e.key === "N"){ flashBtn($("bSkip")); newGame(); }
+  else if(e.key === "1"){ flashBtn(fracBtn(0.25)); setFrac(0.25); }
+  else if(e.key === "2"){ flashBtn(fracBtn(0.5)); setFrac(0.5); }
+  else if(e.key === "3"){ flashBtn(fracBtn(0.75)); setFrac(0.75); }
+  else if(e.key === "4"){ flashBtn(fracBtn(1)); setFrac(1); }
   else if(e.key === "ArrowLeft"){ offset = Math.min(maxOffset(), offset+3); draw(); }
   else if(e.key === "ArrowRight"){ offset = Math.max(0, offset-3); draw(); }
 });
