@@ -6,6 +6,7 @@ User-agent: *
 Allow: /
 Disallow: /data.js
 Disallow: /chunks/
+Disallow: /stocks/
 Disallow: /*.md
 
 # AI 爬虫：同样只放行页面，不放行行情数据
@@ -13,36 +14,42 @@ User-agent: GPTBot
 Allow: /
 Disallow: /data.js
 Disallow: /chunks/
+Disallow: /stocks/
 Disallow: /*.md
 
 User-agent: OAI-SearchBot
 Allow: /
 Disallow: /data.js
 Disallow: /chunks/
+Disallow: /stocks/
 Disallow: /*.md
 
 User-agent: ClaudeBot
 Allow: /
 Disallow: /data.js
 Disallow: /chunks/
+Disallow: /stocks/
 Disallow: /*.md
 
 User-agent: PerplexityBot
 Allow: /
 Disallow: /data.js
 Disallow: /chunks/
+Disallow: /stocks/
 Disallow: /*.md
 
 User-agent: Google-Extended
 Allow: /
 Disallow: /data.js
 Disallow: /chunks/
+Disallow: /stocks/
 Disallow: /*.md
 
 User-agent: Bytespider
 Allow: /
 Disallow: /data.js
 Disallow: /chunks/
+Disallow: /stocks/
 Disallow: /*.md
 
 Sitemap: https://k.net487.com/sitemap.xml

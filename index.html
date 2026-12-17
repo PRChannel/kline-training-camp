@@ -188,6 +188,41 @@ button.press{transform:scale(.92);filter:brightness(1.5)}
 .cell .k{font-size:11px;color:var(--muted)}
 .cell .v{font-size:15px;font-variant-numeric:tabular-nums;margin-top:2px}
 .up{color:var(--up)} .down{color:var(--down)}
+/* ---------- 自选股票面板 ---------- */
+.pick{display:none;position:fixed;inset:0;background:rgba(8,10,13,.92);z-index:9;
+  padding:18px 16px;overflow:auto;-webkit-overflow-scrolling:touch}
+.pick.on{display:block}
+.pick-in{max-width:448px;margin:0 auto}
+.pick-h{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+.pick-h b{font-size:15px;font-weight:500}
+.pick-h button{height:28px;padding:0 12px;border-radius:14px;border:1px solid var(--line);
+  background:var(--panel);color:var(--text);font-size:12px;font-family:inherit;cursor:pointer}
+/* 输入框字号必须 ≥16px：iOS 上小于 16px 聚焦时会自动把页面放大，和禁缩放冲突。
+   body 是 user-select:none，输入框要单独放开，否则没法选中文本。 */
+.pick-q{width:100%;height:44px;padding:0 12px;border-radius:10px;border:1px solid var(--line);
+  background:var(--panel);color:var(--text);font-size:16px;font-family:inherit;outline:none;
+  user-select:text;-webkit-user-select:text}
+.pick-q:focus{border-color:#3d4a60}
+.pick-tip{font-size:11px;color:var(--muted);margin:8px 0}
+.pick-list{margin-top:8px;max-height:36vh;overflow:auto;-webkit-overflow-scrolling:touch}
+.pick-it{display:flex;justify-content:space-between;align-items:center;gap:8px;
+  padding:10px;border-radius:8px;background:var(--panel);margin-bottom:6px;cursor:pointer}
+.pick-it b{font-size:13px;font-weight:500}
+.pick-it span{font-size:11px;color:var(--muted);flex:none}
+.pick-it.on{box-shadow:inset 0 0 0 1px var(--ma10)}
+.pick-msg{font-size:12px;color:var(--muted);text-align:center;padding:16px 0}
+.pick-set{margin-top:12px;padding:12px;border-radius:10px;background:var(--panel)}
+.pick-set .nm{font-size:14px;font-weight:500;margin-bottom:2px}
+.pick-set .rg{font-size:11px;color:var(--muted);margin-bottom:10px}
+.pick-row{display:flex;align-items:center;gap:10px;margin-bottom:8px}
+.pick-row label{flex:none;width:34px;font-size:12px;color:var(--muted)}
+.pick-row input{flex:1;height:40px;padding:0 10px;border-radius:8px;border:1px solid var(--line);
+  background:var(--bg);color:var(--text);font-size:16px;font-family:inherit;
+  user-select:text;-webkit-user-select:text}
+.pick-go{width:100%;height:46px;border:0;border-radius:10px;background:#3b4252;color:#fff;
+  font-size:15px;font-weight:500;font-family:inherit;cursor:pointer;margin-top:4px}
+.pick-go:disabled{opacity:.35;cursor:default}
+
 /* ---------- 广告位：结算面板内嵌 ----------
    Google 广告风格：白底、1px 浅灰描边、「广告」小方框标签、
    蓝色标题 + 灰色描述，没有任何按钮和色块。
@@ -276,7 +311,7 @@ button.press{transform:scale(.92);filter:brightness(1.5)}
   <p class="sr">用真实A股历史行情做模拟交易训练，共5272关。结算时按本局量价与操作给出七本经典书籍的复盘建议。纯模拟练习，不构成投资建议。</p>
   <div class="top">
     <div class="row">
-      <div class="day">第 <b id="day">0</b> / <b id="dayMax">30</b> 天<button class="b-skip" id="bSkip">换一只</button></div>
+      <div class="day">第 <b id="day">0</b> / <b id="dayMax">30</b> 天<button class="b-skip" id="bSkip">换一只</button><button class="b-skip" id="bPick">自选</button></div>
       <div class="ret" id="ret">+0.00%</div>
     </div>
     <div class="sub">
@@ -347,6 +382,24 @@ button.press{transform:scale(.92);filter:brightness(1.5)}
   <div class="ess-in">
     <div class="ess-h"><b>经典书摘</b><button id="bEssClose">关闭</button></div>
     <div id="essBody"></div>
+  </div>
+</div>
+
+<div class="pick" id="pick">
+  <div class="pick-in">
+    <div class="pick-h"><b>自选股票训练</b><button id="bPickClose">关闭</button></div>
+    <input class="pick-q" id="pickQ" type="text" placeholder="输入代码或名称，如 600519 或 贵州茅台"
+           autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
+    <div class="pick-tip">代码可省略 sh / sz / bj 前缀，支持按名称搜</div>
+    <div class="pick-list" id="pickList"></div>
+    <div class="pick-set" id="pickSet" style="display:none">
+      <div class="nm" id="pickName"></div>
+      <div class="rg" id="pickRange"></div>
+      <div class="pick-row"><label>起始</label><input type="date" id="pickFrom"></div>
+      <div class="pick-row"><label>结束</label><input type="date" id="pickTo"></div>
+      <div class="pick-tip" id="pickCount"></div>
+      <button class="pick-go" id="bPickGo">开始训练</button>
+    </div>
   </div>
 </div>
 
@@ -506,9 +559,11 @@ function newGame(){
   }
 }
 
-function startLevel(meta, b){
+/* maxTrain：自选关卡的训练天数（区间内交易日数）。不给就走默认的 30 天一段、最多 90 天。 */
+function startLevel(meta, b, maxTrain){
   lv = meta; bars = b;
-  step = 0; limit = SEG; cash = CAP; shares = 0; trades = []; done = false;
+  step = 0; limit = maxTrain || SEG; cash = CAP; shares = 0; trades = []; done = false;
+  MAXTRAIN = maxTrain || KD.train;
   acted = false;
   offset = 0; hover = -1;
   notes = []; noteFocus = -1;
@@ -1091,7 +1146,8 @@ function markActed(type){
   s.textContent = type === "sell" ? "已卖出 ✓" : "卖出";
 }
 
-["bBuy","bSell","bNext","bMore","bAgain","bSkip","bEssence","bEssClose","bZoom"].forEach(function(id){
+["bBuy","bSell","bNext","bMore","bAgain","bSkip","bEssence","bEssClose","bZoom",
+ "bPick","bPickClose","bPickGo"].forEach(function(id){
   bindPress($(id));
 });
 
@@ -1379,6 +1435,155 @@ $("bEssClose").onclick = function(){ $("ess").className = "ess"; };
 $("ess").addEventListener("click", function(e){
   if(e.target === $("ess")) $("ess").className = "ess";
 });
+/* ---------- 自选股票：搜索 → 选区间 → 生成关卡 ----------
+   数据在 stocks/ 分片里（每片 100 只，约 2-3MB），按需加载；
+   stocks/index.js 存交易日历和 5490 只股票的检索索引，打开面板时才拉。 */
+var ksCache = {}, ksPending = {};
+window.KS_LOAD = function(id, data){ ksCache[id] = data; };
+
+function loadKs(file, key, cb){
+  if(key === "index"){ if(window.KS_INDEX){ cb(window.KS_INDEX); return; } }
+  else if(ksCache[key]){ cb(ksCache[key]); return; }
+  var q = ksPending[key] || (ksPending[key] = []);
+  q.push(cb);
+  if(q.length > 1) return;                          // 同一片已在加载，排队即可
+  var s = document.createElement("script");
+  s.src = "stocks/" + file;
+  s.onload = function(){
+    var c = ksPending[key] || []; delete ksPending[key];
+    var data = key === "index" ? window.KS_INDEX : ksCache[key];
+    c.forEach(function(f){ f(data || null); });
+  };
+  s.onerror = function(){
+    var c = ksPending[key] || []; delete ksPending[key];
+    c.forEach(function(f){ f(null); });
+  };
+  document.head.appendChild(s);
+}
+
+var pickSel = null;                       // 选中的股票 {code,name,dates,bars}
+var PICK_MIN = 30, PICK_MAX = 250;        // 训练天数上下限
+
+function pickOpen(){
+  $("pick").className = "pick on";
+  $("pickSet").style.display = "none";
+  pickSel = null;
+  $("pickList").innerHTML = '<div class="pick-msg">加载股票索引 ...</div>';
+  loadKs("index.js", "index", function(idx){
+    if(!idx){ $("pickList").innerHTML = '<div class="pick-msg">索引加载失败，请检查网络后重开</div>'; return; }
+    pickSearch();
+  });
+}
+function pickClose(){ $("pick").className = "pick"; }
+
+function pickSearch(){
+  var idx = window.KS_INDEX;
+  if(!idx) return;
+  var q = $("pickQ").value.trim().toLowerCase(), list = $("pickList");
+  if(!q){ list.innerHTML = '<div class="pick-msg">输入代码或名称开始搜索</div>'; return; }
+  var out = [];
+  for(var i = 0; i < idx.s.length && out.length < 30; i++){
+    var s = idx.s[i], code = s[0].toLowerCase(), bare = code.slice(2);
+    if(code.indexOf(q) >= 0 || bare.indexOf(q) >= 0 || s[1].toLowerCase().indexOf(q) >= 0) out.push(i);
+  }
+  if(!out.length){ list.innerHTML = '<div class="pick-msg">没找到「'+esc(q)+'」，换个代码或名称试试</div>'; return; }
+  list.innerHTML = out.map(function(i){
+    var s = idx.s[i];
+    return '<div class="pick-it" data-i="'+i+'"><b>'+esc(s[1])+'</b><span>'+
+           esc(s[0].toUpperCase())+' · '+s[3]+' 天</span></div>';
+  }).join("");
+}
+
+function pickChoose(i, el){
+  var s = window.KS_INDEX.s[i];
+  if(!s) return;
+  Array.prototype.forEach.call(document.querySelectorAll("#pickList .pick-it"),
+    function(x){ x.className = "pick-it"; });
+  el.className = "pick-it on";
+  el.innerHTML = '<b>'+esc(s[1])+'</b><span>加载行情 ...</span>';
+  loadKs("s"+s[2]+".js", s[2], function(data){
+    if(!data){ el.innerHTML = '<b>'+esc(s[1])+'</b><span>加载失败，点此重试</span>'; return; }
+    var st = null;
+    for(var k = 0; k < data.length; k++) if(data[k][0] === s[0]){ st = data[k]; break; }
+    if(!st){ el.innerHTML = '<b>'+esc(s[1])+'</b><span>数据缺失</span>'; return; }
+    // 分片里是按列存的整数（价格为「分」），这里还原成 [开,收,高,低,量]
+    var cal = window.KS_INDEX.cal, ci = st[2], n = ci.length;
+    var dates = new Array(n), bars = new Array(n);
+    for(var j = 0; j < n; j++){
+      dates[j] = cal[ci[j]];
+      bars[j] = [st[3][j]/100, st[4][j]/100, st[5][j]/100, st[6][j]/100, st[7][j]];
+    }
+    pickSel = {code: st[0], name: st[1], dates: dates, bars: bars};
+    el.innerHTML = '<b>'+esc(s[1])+'</b><span>'+esc(s[0].toUpperCase())+' · '+s[3]+' 天</span>';
+    pickShowSet();
+  });
+}
+
+function pickShowSet(){
+  var st = pickSel, n = st.dates.length, last = st.dates[n-1];
+  var minStart = st.dates[Math.min(PRE, n-1)];      // 起始日前面要留 60 根预热 K 线
+  $("pickName").textContent = st.name + " " + st.code.toUpperCase();
+  $("pickRange").textContent = "数据范围 " + st.dates[0] + " ~ " + last + " · 共 " + n + " 个交易日";
+  $("pickFrom").min = $("pickTo").min = minStart;
+  $("pickFrom").max = $("pickTo").max = last;
+  $("pickFrom").value = st.dates[Math.max(PRE, n - 90)];   // 默认最后 90 个交易日
+  $("pickTo").value = last;
+  $("pickSet").style.display = "block";
+  pickCount();
+}
+
+/* 把日期区间换算成 K 线下标区间；起始日前面必须有 PRE 根预热 */
+function pickSpan(){
+  var st = pickSel;
+  if(!st) return null;
+  var f = $("pickFrom").value, t = $("pickTo").value, d = st.dates;
+  if(!f || !t) return null;
+  var i0 = 0, i1 = d.length - 1;
+  while(i0 < d.length && d[i0] < f) i0++;
+  while(i1 >= 0 && d[i1] > t) i1--;
+  i0 = Math.max(i0, PRE);
+  if(i1 < i0) return null;
+  return {i0: i0, i1: i1, n: i1 - i0 + 1};
+}
+
+function pickCount(){
+  var sp = pickSpan(), go = $("bPickGo"), el = $("pickCount");
+  if(!sp){ el.textContent = "请选择起止日期，结束要晚于起始"; go.disabled = true; return; }
+  if(sp.n < PICK_MIN){
+    el.textContent = "区间内只有 " + sp.n + " 个交易日，至少需要 " + PICK_MIN + " 天";
+    go.disabled = true; return;
+  }
+  go.disabled = false;
+  el.textContent = sp.n > PICK_MAX
+    ? "区间内 " + sp.n + " 个交易日，超过上限 " + PICK_MAX + "，只取前 " + PICK_MAX + " 天"
+    : "区间内 " + sp.n + " 个交易日 · 本局训练 " + sp.n + " 天";
+}
+
+function pickStart(){
+  var sp = pickSpan();
+  if(!sp || !pickSel) return;
+  var st = pickSel, i0 = sp.i0, i1 = Math.min(sp.i1, i0 + PICK_MAX - 1), n = i1 - i0 + 1;
+  var e = [];                                    // 每 30 天一段的结束日，结算时显示用
+  for(var k = SEG; k < n; k += SEG) e.push(st.dates[i0 + k - 1]);
+  e.push(st.dates[i1]);
+  var meta = {c: st.code, n: st.name, d0: st.dates[i0 - PRE], s: st.dates[i0], e: e};
+  pickClose();
+  startLevel(meta, st.bars.slice(i0 - PRE, i1 + 1), n);
+}
+
+$("bPick").onclick = pickOpen;
+$("bPickClose").onclick = pickClose;
+$("pick").addEventListener("click", function(e){ if(e.target === $("pick")) pickClose(); });
+$("pickQ").addEventListener("input", pickSearch);
+$("pickFrom").addEventListener("change", pickCount);
+$("pickTo").addEventListener("change", pickCount);
+$("bPickGo").onclick = pickStart;
+$("pickList").addEventListener("click", function(e){
+  var el = e.target;
+  while(el && el !== this && !(el.getAttribute && el.getAttribute("data-i") !== null)) el = el.parentNode;
+  if(el && el !== this) pickChoose(parseInt(el.getAttribute("data-i"), 10), el);
+});
+
 document.addEventListener("keydown", function(e){
   if(e.key === " "){ e.preventDefault(); flashBtn($("bNext")); next(); }
   else if(e.key === "b" || e.key === "B"){ flashBtn($("bBuy")); trade("buy"); }
