@@ -63,6 +63,8 @@ html,body{height:100%;background:var(--bg);color:var(--text);
   -webkit-text-size-adjust:100%;text-size-adjust:100%}
 .app{max-width:480px;margin:0 auto;height:100%;display:flex;flex-direction:column;
   position:relative;overflow:hidden}
+/* 桌面端专用元素：手机上不显示，样式在下面的宽屏媒体查询里 */
+.brand,.side{display:none}
 
 .top{padding:12px 16px 10px;background:var(--panel);border-bottom:1px solid var(--line)}
 .top .row{display:flex;justify-content:space-between;align-items:baseline}
@@ -310,14 +312,83 @@ button.press{transform:scale(.92);filter:brightness(1.5)}
 .ess-b li:before{content:"";position:absolute;left:2px;top:8px;width:3px;height:3px;
   border-radius:50%;background:var(--ma5)}
 .ess-b ul{margin:0;padding:0}
+
+/* ================= 桌面端：行情终端布局 =================
+   触发条件：宽度 ≥ 1000px 且是鼠标设备（pointer:fine）。
+   左：顶栏 + 图表 + 下单栏；右：常驻侧栏（账户 / 本局操作 / 快捷键 / 玩法）。
+   结算后复盘面板直接占右栏，不再用手机那套 iOS Sheet —— 图表和复盘可以同时看。
+   手机端的所有规则一条不改，两套布局互不影响。 */
+.side h3{font-size:12px;font-weight:500;color:var(--muted);letter-spacing:.5px}
+.side .kv{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.side .kv .v{font-size:16px}
+.side .tr{font-size:12px;color:var(--muted);line-height:1.9;font-variant-numeric:tabular-nums}
+.side .tr b{font-weight:500}
+.side .keys{font-size:12px;color:var(--muted);line-height:2.1}
+.side .keys kbd{display:inline-block;min-width:20px;height:20px;padding:0 6px;margin-right:6px;
+  border:1px solid var(--line);border-radius:4px;background:var(--bg);color:var(--text);
+  font:11px/18px ui-monospace,Menlo,Consolas,monospace;text-align:center}
+.side .tip{font-size:12px;color:var(--muted);line-height:1.75}
+
+@media (min-width:1000px) and (pointer:fine){
+  .app{max-width:none;display:grid;height:100vh;
+    grid-template-columns:minmax(0,1fr) 384px;
+    grid-template-rows:auto auto minmax(0,1fr) auto;
+    grid-template-areas:"top side" "bar side" "chart side" "acts side"}
+
+  .brand{display:block;flex:none;font-size:15px;font-weight:600;letter-spacing:.5px}
+  .brand i{font-style:normal;font-weight:400;font-size:12px;color:var(--muted);margin-left:8px}
+  .top{grid-area:top;display:flex;align-items:center;justify-content:space-between;
+    gap:28px;padding:12px 20px}
+  .top .row{flex:1;align-items:center;gap:28px}
+  .day{font-size:13px}
+  .day b{font-size:17px}
+  .ret{font-size:26px}
+  .sub{margin-top:0;gap:26px;font-size:13px}
+  .sub span b{font-size:14px}
+  .b-skip{height:28px;padding:0 12px}
+
+  .bar{grid-area:bar}
+  .chart{grid-area:chart}
+
+  /* 下单栏：档位 | 买卖 | 提示，横向一条 */
+  .acts{grid-area:acts;padding:12px 20px 14px}
+  #play{display:grid;align-items:center;gap:8px 18px;
+    grid-template-columns:260px minmax(0,440px) minmax(220px,1fr);
+    grid-template-areas:"frac btns under" "disc disc disc"}
+  .frac{grid-area:frac;margin:0}
+  .frac button{height:36px}
+  .btns{grid-area:btns;gap:12px}
+  .btns button{height:44px;font-size:15px}
+  .under{grid-area:under;margin:0;justify-content:flex-start}
+  .hint{font-size:12px}
+  .disc{grid-area:disc;margin:0;text-align:left}
+
+  /* 右栏：平时是账户信息，结算后换成复盘面板 */
+  .side{grid-area:side;display:flex;flex-direction:column;gap:14px;
+    border-left:1px solid var(--line);background:var(--panel);
+    padding:16px 18px;overflow-y:auto}
+  .app.settled .side{display:none}
+  .result.on{position:static;transform:none !important;grid-area:side;
+    max-height:none;height:100%;min-height:0;overflow-y:auto;
+    border-top:0;border-left:1px solid var(--line);border-radius:0;box-shadow:none;
+    padding:14px 18px 24px;will-change:auto}
+  .grab,.dim,.peekpad{display:none !important}
+  .result .big .v{font-size:34px}
+  .grid{gap:10px}
+  .cell{padding:10px 12px}
+  .ci{padding:11px 12px}
+  .ci:hover{box-shadow:inset 0 0 0 1px #3d4a60}
+  .load{left:calc((100% - 384px)/2)}
+}
 </style>
 </head>
 <body>
 <noscript><div class="ns"><b>K线训练营</b>这是一个用真实A股历史行情做模拟交易训练的网页小游戏，共5272关，需要开启 JavaScript 才能运行。结算时会按本局量价与操作给出七本经典书籍的复盘建议。纯模拟练习，不构成投资建议。</div></noscript>
-<div class="app">
+<div class="app" id="app">
   <h1 class="sr">K线训练营</h1>
   <p class="sr">用真实A股历史行情做模拟交易训练，共5272关。结算时按本局量价与操作给出七本经典书籍的复盘建议。纯模拟练习，不构成投资建议。</p>
   <div class="top">
+    <div class="brand">K线训练营<i>模拟训练</i></div>
     <div class="row">
       <div class="day">第 <b id="day">0</b> / <b id="dayMax">30</b> 天<button class="b-skip" id="bSkip">换一只</button><button class="b-skip" id="bPick">自选</button></div>
       <div class="ret" id="ret">+0.00%</div>
@@ -391,6 +462,30 @@ button.press{transform:scale(.92);filter:brightness(1.5)}
   </div>
 
   <div class="load" id="load"><i></i><span id="loadTxt">加载中 ...</span></div>
+
+  <!-- 桌面端侧栏：手机端不显示 -->
+  <aside class="side" id="side">
+    <h3>账户</h3>
+    <div class="kv">
+      <div class="cell"><div class="k">总资产</div><div class="v" id="sEq">—</div></div>
+      <div class="cell"><div class="k">收益率</div><div class="v" id="sRet">—</div></div>
+      <div class="cell"><div class="k">现金</div><div class="v" id="sCash">—</div></div>
+      <div class="cell"><div class="k">持仓</div><div class="v" id="sPos">—</div></div>
+    </div>
+    <h3>本局操作</h3>
+    <div class="tr" id="sTrades">还没有操作</div>
+    <h3>快捷键</h3>
+    <div class="keys">
+      <div><kbd>B</kbd>买入<kbd style="margin-left:14px">S</kbd>卖出</div>
+      <div><kbd>空格</kbd>下一步 / 结算</div>
+      <div><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd><kbd>4</kbd>切换仓位档位</div>
+      <div><kbd>←</kbd><kbd>→</kbd>平移图表，滚轮也可以</div>
+      <div><kbd>N</kbd>换一只</div>
+    </div>
+    <h3>玩法</h3>
+    <div class="tip">买卖按当日收盘价成交，成交后自动进入下一天；今天不想动就点「下一步」。走完 30 天可以结算，也可以再坚持 30 天（最多 90 天）。</div>
+    <div class="disc">历史数据模拟训练，不构成投资建议</div>
+  </aside>
 </div>
 
 <div class="ess" id="ess">
@@ -461,13 +556,20 @@ function loadChunk(name, cb){
   };
   document.head.appendChild(s);
 }
-var offset = 0, VIEW = 60, hover = -1, I = {};
+var offset = 0, VIEW = 60, hover = -1, hoverY = -1, I = {};
+
+/* ---------- 桌面端 ----------
+   宽屏 + 鼠标设备走「行情终端」布局：左侧图表、右侧常驻侧栏。
+   和 CSS 里的媒体查询保持同一个条件，改一处两边一起变。 */
+var mqWide = window.matchMedia("(min-width:1000px) and (pointer:fine)");
+var WIDE = mqWide.matches;
+var VIEW_WIDE = 84;               // 桌面端一屏多看一些 K 线
 var zoom = 1;                      // 结算后的放大倍数，1 = 全图
 var cv = document.getElementById("cv"), ctx = cv.getContext("2d");
 var $ = function(id){ return document.getElementById(id); };
 
 function viewCount(){
-  if(!done) return VIEW;
+  if(!done) return WIDE ? VIEW_WIDE : VIEW;
   var all = PRE + step;
   // 放大后只画一小段，K 线变宽、标注拉开距离，才看得清细节
   return zoom <= 1.01 ? all : Math.max(16, Math.round(all / zoom));
@@ -576,16 +678,18 @@ function newGame(){
 
 /* maxTrain：自选关卡的训练天数（区间内交易日数）。不给就走默认的 30 天一段、最多 90 天。 */
 function startLevel(meta, b, maxTrain){
+  clearAuto();
   lv = meta; bars = b;
   step = 0; limit = maxTrain || SEG; cash = CAP; shares = 0; trades = []; done = false;
   MAXTRAIN = maxTrain || KD.train;
   acted = false;
-  offset = 0; hover = -1;
+  offset = 0; hover = -1; hoverY = -1;
   notes = []; noteFocus = -1;
   zoomReset();
   loading = false; setLoad(false);
   markActed(null);
-  $("hint").textContent = "仓位 "+fracLabel()+" · 按当日收盘价成交 · 每天只能操作一次";
+  $("app").classList.remove("settled");
+  $("hint").textContent = "仓位 "+fracLabel()+" · 买卖后自动进入下一天 · 今天不动就点「下一步」";
   I = {ma5:maCalc(5), ma10:maCalc(10), ma20:maCalc(20),
        rsi:calcRSI(14), kdj:calcKDJ(), macd:calcMACD(), boll:calcBOLL(20)};
   $("acts").style.display = "block";
@@ -619,6 +723,12 @@ function setFrac(f){
   draw();
 }
 
+/* 成交后自动推进：买卖本身就是「这一天结束了」，不用再点一次下一步。
+   留 300ms 让「已买入 ✓」和图上的成交标记看得见；段末（step>=limit）不自动推进，
+   因为那时要留给玩家选「结算」还是「再坚持 30 天」。 */
+var autoT = 0;
+function clearAuto(){ if(autoT){ clearTimeout(autoT); autoT = 0; } }
+
 function trade(type){
   if(done || acted || loading) return;
   var p = price(), n;
@@ -636,12 +746,15 @@ function trade(type){
     if(frac >= 1 || shares < 1e-6) shares = 0;   // 全仓卖完不留浮点残渣
     trades.push({i:PRE+step-1, t:"S", p:p, n:n, fr:frac});
   }
-  acted = true;          // 当天已操作，推进到下一天后才能再动
+  acted = true;          // 当天已操作（自动推进前挡住重复点击）
   markActed(type);       // 按钮保持「已买入 ✓ / 已卖出 ✓」高亮
   draw();
+  clearAuto();
+  if(step < limit) autoT = setTimeout(function(){ autoT = 0; if(!done && !loading) next(); }, 300);
 }
 
 function next(){
+  clearAuto();           // 手动推进会吃掉待触发的自动推进，避免连跳两天
   if(done || loading) return;
   if(step >= limit){ settle(); return; }
   step++; offset = 0; hover = -1; acted = false;
@@ -652,22 +765,30 @@ function next(){
 }
 
 function extend(){
+  clearAuto();
   if(done || loading || step < limit || limit >= MAXTRAIN) return;
   limit = Math.min(MAXTRAIN, limit + SEG);
   draw();
 }
 
 function settle(){
+  clearAuto();
   if(shares > 0){
     var p = bars[PRE+step-1][1], n = shares;
     cash += n * p; shares = 0;
     trades.push({i:PRE+step-1, t:"S", p:p, n:n, f:1});   // f=1：结算被动平仓，不是玩家决策
   }
-  done = true; offset = 0; hover = -1;
+  done = true; offset = 0; hover = -1; hoverY = -1;
   zoomReset();
+  $("app").classList.add("settled");
   $("acts").style.display = "none";   // 收起操作栏，图表拿回全部高度
-  $("res").className = "result on";   // 结算面板以浮层盖在图表之上
+  $("res").className = "result on";   // 结算面板以浮层盖在图表之上（桌面端进右栏）
   fillResult();        // 先填结算内容，布局稳定后再画图
+  if(WIDE){
+    $("res").style.transform = "";
+    draw();
+    return;
+  }
   sheetMeasure();      // 量出把手高度，图表给「收起档」留出位置
   $("peekPad").className = "peekpad on";
   draw();
@@ -762,8 +883,9 @@ function layout(){
   PL = 8; PR = 46; PW = W - PL - PR;
   // 结算后有标注：主图下方让出一条「结论轨」，标签不再压在 K 线上
   laneOn = done && notes.length > 0;
-  T1 = 34; T2 = H*0.48 - (laneOn ? LANE : 0);   // 主图
-  V1 = T2 + (laneOn ? LANE + 6 : 10); V2 = H*0.66;   // 成交量
+  // 桌面端屏高更富余：主图和成交量各多占一点
+  T1 = 34; T2 = H*(WIDE ? 0.54 : 0.48) - (laneOn ? LANE : 0);   // 主图
+  V1 = T2 + (laneOn ? LANE + 6 : 10); V2 = H*(WIDE ? 0.72 : 0.66);   // 成交量
   I0 = V2 + 32; I1 = I0 + 15; I2 = H - 16;    // 指标副图
   bw = PW / viewCount();
   $("chips").style.top = (V2 + 5) + "px";
@@ -822,7 +944,7 @@ function draw(){
   }
 
   // K线 + 成交量
-  var w = Math.max(1.5, Math.min(bw*0.68, 14));
+  var w = Math.max(1.5, Math.min(bw*0.68, WIDE ? 18 : 14));
   for(var k=first; k<last; k++){
     var b = bars[k], col = b[1] >= b[0] ? C.up : C.down, x = X(k);
     ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = 1;
@@ -874,6 +996,15 @@ function draw(){
     var hx = X(hover);
     ctx.strokeStyle = "#4a5262"; ctx.lineWidth = 0.5; ctx.setLineDash([3,3]);
     ctx.beginPath(); ctx.moveTo(hx,T1-8); ctx.lineTo(hx,V2); ctx.stroke();
+    // 桌面端再加一条横线 + 右侧价格标签，鼠标指到哪读哪
+    if(WIDE && hoverY > T1 && hoverY < T2){
+      var hv = lo + (T2 - hoverY)/(T2 - T1)*(hi - lo);
+      ctx.beginPath(); ctx.moveTo(PL,hoverY); ctx.lineTo(PL+PW,hoverY); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = "#2b3444"; ctx.fillRect(PL+PW+2, hoverY-8, PR-4, 16);
+      ctx.fillStyle = "#e8ebf0"; ctx.textAlign = "left"; ctx.textBaseline = "middle";
+      ctx.fillText(hv.toFixed(2), PL+PW+6, hoverY);
+    }
     ctx.setLineDash([]);
   }
   legend(hover >= first && hover < last ? hover : last-1);
@@ -1129,9 +1260,32 @@ function header(){
   $("bNext").textContent = atEnd ? "结算" : "下一步";
   $("hint").textContent = canMore
     ? "已满 "+limit+" 天 · 可结算，也可再坚持 30 天"
-    : acted
-      ? "今日已操作 · 点「下一步」继续"
-      : "仓位 "+fracLabel()+" · 按当日收盘价成交 · 每天只能操作一次";
+    : atEnd
+      ? (acted ? "今日已操作 · 可结算，或再坚持 30 天" : "已满 "+limit+" 天 · 点「结算」结束本局")
+      : acted
+        ? "今日已操作 · 正在进入下一天 ..."
+        : "仓位 "+fracLabel()+" · 买卖后自动进入下一天 · 今天不动就点「下一步」";
+  sideSync();
+}
+
+/* 桌面端右栏：账户四格 + 本局操作流水 */
+function sideSync(){
+  if(!WIDE) return;
+  var eq = done ? cash : equity(), rt = (eq/CAP - 1)*100;
+  $("sEq").textContent = money(eq);
+  $("sRet").textContent = fmt(rt) + "%"; $("sRet").className = "v " + cls(rt);
+  $("sCash").textContent = money(cash);
+  $("sPos").textContent = $("pos").textContent;
+  var h = "";
+  for(var i = trades.length - 1; i >= 0 && i >= trades.length - 12; i--){
+    var t = trades[i];
+    var lab = t.fr === undefined || t.fr >= 0.999 ? "全仓"
+            : t.fr <= 0.26 ? "1/4" : t.fr <= 0.51 ? "1/2" : "3/4";
+    var what = t.t === "B" ? "买入" : (t.f ? "结算平仓" : "卖出");
+    h += "<div>第 " + (t.i - PRE + 1) + " 天 <b class='" + (t.t === "B" ? "up" : "down") + "'>" +
+         what + "</b> " + lab + " @ " + t.p.toFixed(2) + "</div>";
+  }
+  $("sTrades").innerHTML = h || "还没有操作";
 }
 
 /* ---------- 禁止缩放 ----------
@@ -1271,6 +1425,13 @@ function focusNote(idx){
   noteTimer = setTimeout(function(){ noteFocus = -1; draw(); }, 2400);
   var card = cardOf(idx), res = $("res");
   zoomTo(notes[idx].at);          // 放大到这根 K 线附近
+  if(WIDE){
+    // 桌面端图表和面板并排，放大后直接把右侧那条建议滚到眼前
+    draw();
+    hlCard(card);
+    if(card) scrollToCard(card);
+    return;
+  }
   // 面板展开时会盖住图，放大就白做了 —— 一律先收起，让 K 线完整露出来
   if(SH.detent !== 0) sheetGo(0, true);
   draw();
@@ -1284,11 +1445,11 @@ cv.addEventListener("pointerdown", function(e){
 cv.addEventListener("pointermove", function(e){
   var r = cv.getBoundingClientRect();
   if(!drag){
-    if(e.pointerType === "mouse"){ hover = idxAt(e.clientX - r.left); draw(); }
+    if(e.pointerType === "mouse"){ hover = idxAt(e.clientX - r.left); hoverY = e.clientY - r.top; draw(); }
     return;
   }
   offset = Math.round(Math.max(0, Math.min(maxOffset(), drag.off + (e.clientX - drag.x)/bw)));
-  hover = idxAt(e.clientX - r.left);
+  hover = idxAt(e.clientX - r.left); hoverY = e.clientY - r.top;
   draw();
 });
 cv.addEventListener("pointerup", function(e){
@@ -1304,7 +1465,17 @@ cv.addEventListener("pointerup", function(e){
   }
   drag = null;
 });
-cv.addEventListener("pointerleave", function(){ if(!drag){ hover = -1; draw(); } });
+cv.addEventListener("pointerleave", function(){ if(!drag){ hover = -1; hoverY = -1; draw(); } });
+
+/* 桌面端：滚轮平移图表（触控板双指横滑、鼠标滚轮都算） */
+cv.addEventListener("wheel", function(e){
+  if(!WIDE || e.ctrlKey) return;                 // ctrl+滚轮是捏合缩放，交给全局拦截
+  var d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+  if(!d) return;
+  e.preventDefault();
+  offset = Math.max(0, Math.min(maxOffset(), offset - Math.round(d/40)));
+  draw();
+}, {passive:false});
 
 INDS.forEach(function(d){
   var b = document.createElement("button");
@@ -1340,6 +1511,7 @@ var SH = { pos:0, stops:[0,0,0], detent:2, last:2, peek:0, travel:0,
 /* 量出各档位置。peek = 把手 + 收益率那一行；半屏档的顶边落在结论轨下方，
    这样面板展开时不会把图上的标注切成两半。 */
 function sheetMeasure(){
+  if(WIDE){ $("peekPad").style.height = "0px"; return; }   // 桌面端没有 Sheet 这回事
   var res = $("res"), g = $("bGrab"), big = res.querySelector(".big"), app = res.parentNode;
   var pt = parseFloat(getComputedStyle(res).paddingTop) || 0;
   var mb = big ? (parseFloat(getComputedStyle(big).marginBottom) || 0) : 0;
@@ -1361,6 +1533,13 @@ function sheetSet(y){
 }
 
 function sheetGo(d, anim){
+  if(WIDE){                                   // 桌面端：复盘面板常驻右栏，不分档
+    SH.detent = 2; SH.active = false;
+    $("res").className = "result on";
+    $("res").style.transform = "";
+    $("dim").style.opacity = "0";
+    return;
+  }
   d = Math.max(0, Math.min(2, d));
   var res = $("res");
   SH.detent = d; if(d > 0) SH.last = d;
@@ -1657,8 +1836,14 @@ document.addEventListener("keydown", function(e){
   else if(e.key === "ArrowRight"){ offset = Math.max(0, offset-3); draw(); }
 });
 window.addEventListener("resize", function(){
+  var w = mqWide.matches;
+  if(w !== WIDE){ WIDE = w; offset = 0; }              // 窗口在窄/宽布局之间切换
+  if(done && !WIDE) $("peekPad").className = "peekpad on";
   draw();
-  if(done){ sheetMeasure(); sheetGo(SH.detent, false); }   // 屏幕尺寸变了，档位要重新量
+  if(done){
+    if(WIDE) sheetGo(2, false);
+    else { sheetMeasure(); sheetGo(1, false); }         // 屏幕尺寸变了，档位要重新量
+  }
 });
 
 newGame();
